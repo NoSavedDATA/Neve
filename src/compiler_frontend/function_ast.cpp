@@ -891,7 +891,6 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
 
         std::string arg_name = Arg.getName().str();
         function_values[function_name][arg_name] = &Arg;
-        std::cout << "get arg " << function_name << "|" << arg_name << "\n";
 
         if (Fn_Compiled_Values[fn_name].layouts.count(arg_name))
             data_typeVars[function_name][arg_name] = Fn_Compiled_Values[fn_name].layouts[arg_name]; 
