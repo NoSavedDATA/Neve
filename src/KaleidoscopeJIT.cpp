@@ -103,7 +103,6 @@ llvm::Error KaleidoscopeJIT::addAST(std::unique_ptr<FunctionAST> F) {
 
 llvm::Error KaleidoscopeJIT::addGeneric(std::unique_ptr<FunctionAST> F) {
     Template_FnAST[F->getProto().getName()][F->getProto().CArgs] = F.get();
-    // fn_map[F->getName()] = F.get();
     fn_generic_vec.push_back(std::move(F));
     return llvm::Error::success(); 
 }
@@ -149,7 +148,7 @@ void gen_fn(std::string fn, std::vector<std::string> &seen,
         std::unordered_map<std::string,FunctionAST*> &fn_map
         ) {
     if (!fn_map.count(fn)||in_vec(fn, seen))
-        return; // skip llvm defined fn
+        return; // skip llvm defined fn, gpu fn and duplicateds
     seen.push_back((fn));
 
     // for(auto &dep : fn_deps[fn])
@@ -159,16 +158,62 @@ void gen_fn(std::string fn, std::vector<std::string> &seen,
 }
 
 llvm::Error KaleidoscopeJIT::genAST() {
-    // std::cout << " -- codegen --" << "\n";
+
+    std::cout << "\n\n -- codegen --" << "\n\n\n";
+
     warmup_generics();
     fn_map["__anon_expr"]->codegen(); // let main setup globals
     gen_generics();
 
+
     std::vector<std::string> seen;
 
+    // if (!has_compiled_args&&!is_template) {
+
+    
+    // for(auto &[fn_name, fn] : GpuFunctions) {
+
+    // for(auto &fn_name : fn_called_gpu) {
+    for (int i=fn_called_gpu.size()-1;i>=0;--i) {
+        std::string fn_name = fn_called_gpu[i];
+        std::cout << "genAST " << fn_name << "\n";
+
+        // for(auto &dep : fn_deps[fn_name]) {
+        //
+        //     std::cout << "has dep: " << dep << "\n";
+        // }
+            // gen_fn(dep, seen, fn_map);
+
+        getGpuFnCheck(fn_name);
+    }
+
+    if (GpuFunctions.size()>0) {
+        std::string ptx = EmitPtx(true);
+
+        llvm::Constant *StrConstant = llvm::ConstantDataArray::getString(*TheContext, ptx, true);
+        auto *PtxDataGlobal = new llvm::GlobalVariable(
+            *TheModule,
+            StrConstant->getType(),
+            true, // isConstant
+            llvm::GlobalValue::PrivateLinkage,
+            StrConstant,
+            ".ptx_data"
+        );
+
+        llvm::GlobalVariable *PtxGlobal = TheModule->getNamedGlobal("global_ptx_str");
+        PtxGlobal->setInitializer(PtxDataGlobal);
+    }
+
+
+    // }
+    seen.clear();
+
     for (int i=fn_called.size()-1;i>=0;--i) {
+        std::cout << "called: " << fn_called[i] << "\n";
         gen_fn(fn_called[i], seen, fn_map);
     }
+
+
     
 
     fn_called.clear();

@@ -3062,6 +3062,7 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
 
 
                 for (auto &[name, _, dt] : DynamicArgs) {
+                    std::cout << "Send dyn " << name << "\n";
                     std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
                             name, 1);
                     nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
@@ -4076,6 +4077,8 @@ Value *MainExprAST::codegen(Value *scope_struct) {
     }
 
 
+
+
     for (const auto &body : Bodies) {
         body->codegen(scope_struct);
         if (!body)
@@ -4718,6 +4721,7 @@ Function *PrototypeAST::codegen(std::vector<std::unique_ptr<Arg_Pair>> *dynamic_
         // Arg.addAttr(Attribute::NonNull);
     }
 
+
     if (parser_struct->gpu==1) {
         llvm::Metadata *MDVals[] = {
             llvm::ValueAsMetadata::get(F),
@@ -4948,29 +4952,34 @@ Value *LayoutExprAST::DimsProd() {
 
 
 std::vector<Value *> GetStrides(Parser_Struct *parser_struct, int Line, Data_Tree dt, Value *ctx) {
+    std::string fn = parser_struct->fn();
     // ONLY FOR FUNCTION PROTO ARGUMENTS
     // Because it does not handle nameables like in layout<float, self.x>
+
     std::vector<Value *> Strides;
     Value *acc = const_int(1), *cur_val;
     bool from_dynamic=false;
 
     for (int i=dt.Nested_Data.size()-1; i>=1; --i) {
+        // std::cout << "i: " << i << "\n";
         Data_Tree dt_i = dt.Nested_Data[i];
         std::string str = dt_i.Type; 
+        // std::cout << "type: " <<str << "\n";
         if (str=="smem")
             continue;
  
         if(data_typeVars[parser_struct->fn()].count(str)==0)
             LogErrorS(Line, "Failed to find " + str);
-        std::string type = data_typeVars[parser_struct->fn()][str].Type;
+        std::string type = data_typeVars[fn][str].Type;
 
 
         Strides.insert(Strides.begin(), acc);
 
         if (type=="int") {
-            // std::cout << "AS INT" << "\n";
+            if (!function_values[fn].count(str))
+                LogErrorC(Line, "Layout stride missing runtime value in function " + fn);
             // cur_val = const_int(std::stoi(str));
-            cur_val = function_values[parser_struct->fn()][str];
+            cur_val = function_values[fn][str];
             from_dynamic = true;
         }
         else if (type=="str") {
@@ -5685,34 +5694,55 @@ Value *getValAddress(Function *TheFunction, Parser_Struct *parser_struct, Value 
 }
 
 
-Value *callgpu(Function *TheFunction, Value *scope_struct, Parser_Struct *parser_struct, std::string fn,
-                      Value *gx, Value *gy, Value *gz, Value *bx, Value *by, Value *bz,
-                      Value *smem,
-                      const std::vector<Value *> &args, std::vector<Data_Tree> &Types,
-                      FnCompiledValues CompiledArgs) {
+Value *callgpu(Function *TheFunction, Value *scope_struct,
+                Parser_Struct *parser_struct, std::string fn,
+                Value *gx, Value *gy, Value *gz, Value *bx, Value *by, Value *bz,
+                Value *smem,
+                const std::vector<Value *> &args, std::vector<Data_Tree> &Types,
+                FnCompiledValues CompiledArgs) {
 
 
-    bool re_emit_ptx=false;
-    if (CompiledArgs.has) {
-        int idx=0;
-        if (Fn_Compiled_Version[fn].count(CompiledArgs)==0) {
-            re_emit_ptx=true;
-            auto proto = FunctionProtos[fn].get();
-            auto FnAst = GpuFunctions[fn].get();
-            
-            idx = (Fn_Last_Version.count(fn)==0) ? 0 : Fn_Last_Version[fn];
-            fn+="_"+std::to_string(idx);
+    // bool re_emit_ptx=false;
+    // std::cout << "re_emit_ptx: " << re_emit_ptx << "\n";
+    // if (CompiledArgs.has) {
+    //     int idx=0;
+    //     if (Fn_Compiled_Version[fn].count(CompiledArgs)==0) {
+    //         re_emit_ptx=true;
+    //         auto proto = FunctionProtos[fn].get();
+    //         auto FnAst = GpuFunctions[fn].get();
+    //
+    //         idx = (Fn_Last_Version.count(fn)==0) ? 0 : Fn_Last_Version[fn];
+    //         fn+="_"+std::to_string(idx);
+    //
+    //         // std::cout << "codegen_gpu: " << fn << "\n";
+    //         // std::cout << "cints " << CompiledArgs.ints.size() << "\n";
+    //
+    //         Fn_Compiled_Values[fn] = CompiledArgs;
+    //
+    //         Function *F= proto->codegen();
+    //         FnAst->codegen_gpu(idx);
+    //     }
+    // }
 
-            // std::cout << "codegen_gpu: " << fn << "\n";
-            // std::cout << "cints " << CompiledArgs.ints.size() << "\n";
 
-            Fn_Compiled_Values[fn] = CompiledArgs;
+    // PtxModule->print(llvm::errs(), nullptr);
 
-            Function *F= proto->codegen();
-            FnAst->codegen_gpu(idx);
-        }
-    }
-    auto ptx = EmitPtx(re_emit_ptx);
+    // std::cout << "re_emit_ptx post: " << re_emit_ptx << "\n";
+    // auto ptx = EmitPtx(false);
+    // std::cout << "send ptx " << fn << "\n";
+    // std::cout << "send ptx " << ptx << "\n";
+
+
+    // if (GpuFunctions.size()>0) {
+    //     std::string ptx = EmitPtx(false);
+    //     llvm::GlobalVariable *PtxGlobal = TheModule->getNamedGlobal("global_ptx_str");
+    //     std::cout << "new PTX " << "\n";
+    //     std::cout << " " << ptx << "\n";
+    //
+    //     // Value *new_ptx_str = Builder->CreateGlobalString(EmitPtx(true));
+    //     Builder->CreateStore(global_str(ptx), PtxGlobal);
+    // }
+    //
     // PtxModule->print(llvm::errs(), nullptr);
 
     // std::cout << "" << ptx << "\n";
@@ -5742,7 +5772,9 @@ Value *callgpu(Function *TheFunction, Value *scope_struct, Parser_Struct *parser
     tid = Builder->CreateLoad(intTy, tid);
         
 
-    call("neve_gpu_launch", {global_str(fn), global_str(ptx),
+    llvm::GlobalVariable *PtxGlobal = TheModule->getNamedGlobal("global_ptx_str");
+    Value *ptx_ptr = Builder->CreateLoad(int8PtrTy, PtxGlobal, "ptx_ptr");
+    call("neve_gpu_launch", {global_str(fn), ptx_ptr,
                                 tid,
                                 gx, gy, gz, bx, by, bz,
                                 smem,

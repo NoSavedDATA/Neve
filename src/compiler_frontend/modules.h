@@ -119,7 +119,6 @@ inline Function *getFunctionCheck(std::string Name) {
   // if (Name!="print_codegen")
   //   p2t(Name);
   if (auto *F = CurModule->getFunction(Name)) {
-
     return F;
   }
 
@@ -167,8 +166,9 @@ inline Function *getGpuFn(const std::string &Name) {
 
 inline Function *getGpuFnCheck(const std::string &Name) {
     if (auto *F = PtxModule->getFunction(Name)) {
-        if (!F->empty())
+        if (!F->empty()) {
             return F;
+        }
     }
 
     auto FI = FunctionProtos.find(Name);
@@ -177,9 +177,9 @@ inline Function *getGpuFnCheck(const std::string &Name) {
 
     Function *F = FI->second->codegen();
 
-    if (F->empty()) {
+    if (F->empty())
         GpuFunctions[Name]->codegen_gpu();
-    }
+
 
     return F;
 }

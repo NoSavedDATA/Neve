@@ -12,6 +12,7 @@
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/TargetSelect.h"
+#include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm-c/TargetMachine.h"
 
@@ -62,6 +63,7 @@ inline void RegisterData() {
 bool need_re_emit_ptx=false;
 std::string EmitPtx(bool re_emit) {
     static std::string ptx;
+    std::cout << "Emit ptx " << (ptx.empty()) << "||" << re_emit << "||" << need_re_emit_ptx << "\n";
 
     if (ptx.empty() || re_emit || need_re_emit_ptx) {
         need_re_emit_ptx = false;
@@ -79,14 +81,15 @@ std::string EmitPtx(bool re_emit) {
             std::exit(1);
         }
 
-        PM.run(*PtxModule);
+        auto ClonedModule = llvm::CloneModule(*PtxModule);
+        PM.run(*ClonedModule);
 
         ptx.assign(Buffer.data(), Buffer.size());
     }
+    // std::cout << "FULL ptx: " << ptx << "\n";
 
     return ptx;
 }
-
 void InitializeModule() {
   // Open a new context and module.
   TheContext = std::make_unique<LLVMContext>();
@@ -131,6 +134,20 @@ void InitializeModule() {
     PtxModule->setDataLayout(PtxTM->createDataLayout());
     PtxModule->setTargetTriple(llvm::Triple("nvptx64-nvidia-cuda"));
   }
+  llvm::PointerType *PtrTy = llvm::PointerType::getUnqual(*TheContext);
+
+  llvm::GlobalVariable *PtxGlobal = TheModule->getNamedGlobal("global_ptx_str");
+  if (!PtxGlobal) {
+        PtxGlobal = new llvm::GlobalVariable(
+            *TheModule,
+            PtrTy,
+            false,
+            llvm::GlobalValue::InternalLinkage,
+            llvm::ConstantPointerNull::get(PtrTy),
+            "global_ptx_str"
+        );
+  }
+
 
   // Create a new builder for the module.
   Builder = std::make_unique<IRBuilder<>>(*TheContext);
@@ -845,8 +862,10 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
 
   // Function *TheFunction = PtxModule->getFunction(fn_name); 
   Function *TheFunction = getGpuFn(fn_name); 
-  if(!TheFunction)
-    std::cout << "PTX function " << fn_name << " not found.\n";
+  if(!TheFunction) {
+    LogError(-1, "PTX function " + fn_name + " not found.\n");
+    std::exit(0);
+  }
 
 
 
@@ -872,6 +891,7 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
 
         std::string arg_name = Arg.getName().str();
         function_values[function_name][arg_name] = &Arg;
+        std::cout << "get arg " << function_name << "|" << arg_name << "\n";
 
         if (Fn_Compiled_Values[fn_name].layouts.count(arg_name))
             data_typeVars[function_name][arg_name] = Fn_Compiled_Values[fn_name].layouts[arg_name]; 
@@ -887,12 +907,13 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
         // std::cout << "SET " << name << " TO " << "\n";
         // dt.Print();
         if (dt.Type=="layout")
-            layout_strides[fn_name][name] = GetStrides(parser_struct, parser_struct->line, dt, scope_struct);
+            layout_strides[fn_name][name] = GetStrides(parser_struct, P.Line, dt, scope_struct);
   }
 
   
   SetKernelVars(function_name);
 
+  Body[0]->sfn(fn_name);
 
   for (auto &body : Body) {
       body->Traverse([](ExprAST *node) {
@@ -919,7 +940,7 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
   CurModule = prev_module;
 
   // if (begins_with(function_name, "layout"))
-  //   PtxModule->print(llvm::errs(), nullptr);
+    // PtxModule->print(llvm::errs(), nullptr);
 
   // if (verifyFunction(*TheFunction, &errs()))
   //   errs() << "Invalid function!\n";

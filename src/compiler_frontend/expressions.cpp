@@ -90,6 +90,7 @@ std::unordered_map<std::string,
        std::unordered_map<int,ExprAST*>>
                     fn_memid_to_lastseen, fn_conditional_stmt, fn_loop_stmt;
 
+std::vector<std::string> fn_called_gpu;
 std::unordered_map<std::string,std::vector<int>> fn_views;
 std::unordered_map<std::string,std::vector<std::string>> fn_class_views;
 
@@ -2499,6 +2500,7 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
     return Data_Tree(ops_type_return[Operation]);
   else if (fn_ret_dt.count(Operation)&&!has_generic) {
     IsCall=true;
+    fn_deps[parser_struct->fn()].push_back(Operation);
     Data_Tree dt = fn_ret_dt[Operation];
     return dt;
   }
@@ -2513,6 +2515,10 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
       if (Op!='=') {
           std::string fn = (has_generic) ? Operation : operation; 
 
+          std::cout << "GENERIC OP " << fn << " () " << has_generic << "\n";
+
+          std::cout << " " << (Template_FnAST.count(fn)>0) << "\n";
+
           if (Template_FnAST.count(fn)>0) {
             bool found;
             is_fused = (Parent!=nullptr&&Op=='@');
@@ -2524,9 +2530,9 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
                     Types.push_back(parent_dt);
                 }
             }
-            // std::cout << "FUSED " << "\n";
-            // L_dt.Print();
-            // R_dt.Print();
+            std::cout << "FUSED " << is_fused << "\n";
+            L_dt.Print();
+            R_dt.Print();
 
             CallArgsTy CArgs = CallArgsTy(Types);
             CArgs.cvalues = GetSubmitedCValues();
@@ -2535,14 +2541,20 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
             std::cout << "\n\t\033[31m" << Operation << " | " << pre << "\033[0m\n\n";
 
             if (!found) {
-                Operation = GenTemplate(parser_struct, fn, CArgs, found, !has_generic);
+                Operation = GenTemplate(parser_struct, fn, CArgs,
+                        found, !has_generic);
             }
+
             DynamicArgs = GetDynamicArgs(parser_struct, Line, fn, CArgs, found);
             FunctionChecks(Operation);
 
+
+            std::cout << "found? " << found << "\n";
+
             if (found) {
                 IsCall=true;
-                std::cout << "\n\t\033[32mAS:" << Operation << "\033[0m\n\n";
+                fn_deps[parser_struct->fn()].push_back(Operation);
+
                 return fn_ret_dt[Operation];
             }
           }
@@ -3238,7 +3250,19 @@ void PrototypeAST::SetDefaultArgs(std::vector<Data_Tree> dts) {
     }
 }
 
+void PrototypeAST::SetOp(int ctx_offset) {
+    if (IsOperator) {
+        if (this->Types.size()==ctx_offset)
+            LogErrorS(Line, "Operator function prototype has no args.");
+        if (this->Types.size()>ctx_offset+1)
+            this->Name = this->Types[ctx_offset].Type +"_" + this->Types[ctx_offset+1].Type + "_" + this->Name;
+        else
+            this->Name = this->Types[ctx_offset].Type +"_" + this->Name;
+        BaseName = this->Name;
+    }
+}
   
+// Complete Prototype
 PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
               const std::string &Name,
               Data_Tree ReturnType, const std::string &Class,
@@ -3256,6 +3280,7 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
     BaseName = this->Name;
     bool has_generic=false;
 
+
     int ctx_offset = (parser_struct->gpu>0) ? 0 : 1;
 
     // Get Proto version name
@@ -3264,15 +3289,8 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
     // if (Class!="")
     //     cargs_types.insert(cargs_types.begin(), Data_Tree(Class));
     CArgs = CallArgsTy(cargs_types);
-    if (IsOperator) {
-        if (this->Types.size()==ctx_offset)
-            LogErrorS(Line, "Operator function prototype has no args.");
-        if (this->Types.size()>ctx_offset+1)
-            this->Name = this->Types[ctx_offset].Type +"_" + this->Types[ctx_offset+1].Type + "_" + this->Name;
-        else
-            this->Name = this->Types[ctx_offset].Type +"_" + this->Name;
-        BaseName = this->Name;
-    }
+
+    SetOp(ctx_offset);
 
     if (Class!=""&&begins_with(BaseName, Class))
         ClassNativeMethods[Class].push_back(BaseName);
@@ -3290,7 +3308,7 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
         this->Name += "_"+std::to_string(version);
 
 
-    std::vector<std::string> arg_names;
+    std::vector<std::string> arg_names, layout_dyn_args;
     int arg_count=0; 
     for (auto arg : this->Types) {
         std::string arg_name = this->Args[arg_count++];
@@ -3310,8 +3328,24 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
           // std::cout << "SET- " << BaseName << ": " << arg_name << " - " << MemId << "\n";
           fn_memid_to_branch[BaseName][MemId] = MemId;
         }
+
+
+        if (arg.Type=="layout") {
+            // std::cout << "add  " << this->Name << " layout " << arg_name << "\n";
+            for(int i=1; i<arg.Nested_Data.size(); ++i)  {
+                std::string dyn_arg = arg.Nested_Data[i].Type;
+                if (!in_vec(dyn_arg,layout_dyn_args))
+                    layout_dyn_args.push_back(dyn_arg);
+            }
+        }
     }
 
+    for(auto &dyn_arg : layout_dyn_args) {
+        data_typeVars[this->Name][dyn_arg] = Data_Tree("int");
+        std::cout << "push dyn arg " << dyn_arg << "\n";
+        this->Args.push_back(dyn_arg);
+        this->Types.push_back(Data_Tree("int"));
+    }
 
     parser_struct->memid_arg_offset=(this->Name=="__anon_expr")
         ? OM_start_offset : *parser_struct->mem_id;
@@ -3976,23 +4010,57 @@ Data_Tree PositionalArgExprAST::GetDataTree(bool from_assignment) {
     return Inner->GetDataTree(false);
 }
 
-
 void FunctionChecks(std::string fn_name) {
+
+    // if (begins_with(fn_name, "layout"))
+    // std::cout << "&&&&&&&FunctionChecks " << TheJIT->fn_map.count(fn_name) << "|" << GpuFunctions.count(fn_name) << "|" << Template_FnAST.count(fn_name) << " | " <<  fn_name << " ==== " << in_vec(fn_name, fn_called) << "\n";
+
+
+    FunctionAST *fn;
     if (TheJIT->fn_map.count(fn_name)>0) {
-      if (in_vec(fn_name, fn_called))
-           return;
-      fn_called.push_back(fn_name);
+        fn = TheJIT->fn_map[fn_name];
+    } else if (GpuFunctions.count(fn_name)) {
+        fn = GpuFunctions[fn_name].get();
+    // } else if (Template_FnAST.count(fn_name)) {
+    //     fn = Template_FnAST[fn_name].begin()->second;
+    } else
+        return;
+    // std::cout << "FunctionChecks " << TheJIT->fn_map.count(fn_name) << "|" << GpuFunctions.count(fn_name) << " | " <<  fn_name << "\n";
+    // std::cout << "check ok " << fn_name << ", in vec: " <<in_vec(fn_name, fn_called) << "\n";
 
-      FunctionAST *fn = TheJIT->fn_map[fn_name];
-      fn->Body[0]->sfn(fn_name);
-      check_branch = ExprBranch();
+    if (in_vec(fn_name, fn_called))
+       return;
+    fn_called.push_back(fn_name);
 
-      for (auto &body : fn->Body) {
+    fn->Body[0]->sfn(fn_name);
+    check_branch = ExprBranch();
+
+    for (auto &body : fn->Body) {
         body->Traverse([&fn_name](ExprAST *node) {
               node->Checks();
         });
-      }
     }
 }
 
 
+
+
+// void FunctionChecks(std::string fn_name) {
+//     if (TheJIT->fn_map.count(fn_name)>0) {
+//       if (in_vec(fn_name, fn_called))
+//            return;
+//       fn_called.push_back(fn_name);
+//
+//       FunctionAST *fn = TheJIT->fn_map[fn_name];
+//       fn->Body[0]->sfn(fn_name);
+//       check_branch = ExprBranch();
+//
+//       for (auto &body : fn->Body) {
+//         body->Traverse([&fn_name](ExprAST *node) {
+//               node->Checks();
+//         });
+//       }
+//     }
+// }
+//
+//

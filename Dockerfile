@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wget \
     software-properties-common \
     gnupg \
+	gdb \
     zip \
     unzip \
     && rm -rf /var/lib/apt/lists/*
@@ -47,6 +48,7 @@ ENV NEVE_LIBS="/nsk/lib"
 # Make bash automatically execute fish
 RUN echo 'exec fish' >> /root/.bashrc
 
+RUN echo "set confirm off" >> ~/.gdbinit
 
 WORKDIR /root
 

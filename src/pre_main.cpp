@@ -86,7 +86,7 @@ LCG rng(generate_custom_seed());
 
 std::vector<std::unique_ptr<FunctionAST>> AllFunctions;
 std::unordered_map<std::string,std::unordered_map<CallArgsTy,FunctionAST*,ArgsHasher,ArgsEqual>> Template_FnAST;
-std::unordered_map<std::string, std::unique_ptr<FunctionAST>> GpuFunctions;
+std::unordered_map<std::string, std::unique_ptr<FunctionAST>> GpuFunctions, GpuGenerics;
 
 // Vars
 std::map<std::string, std::vector<char *>> ClassStrVecs;
@@ -191,20 +191,33 @@ void HandleGpuDef() {
   if (auto FnAST = ParseDefinition(parser_struct)) {
     std::string fn_name = FnAST->getProto().getName();
     if (FnAST->getProto().is_generic) {
-        TheJIT->addGeneric(std::move(FnAST));
+        // std::cout << "--generic of " << fn_name << "\n";
+
+        if (FnAST->getProto().IsOperator) {
+            LogBlue("PROTO IS OP " + fn_name);
+            Template_FnAST[fn_name][FnAST->getProto().CArgs] = FnAST.get();
+            fn_called_gpu.push_back(fn_name);
+            FunctionProtos[fn_name] =
+              std::make_unique<PrototypeAST>(FnAST->getProto());
+            GpuFunctions[fn_name] = std::move(FnAST);
+        } else
+            TheJIT->addGeneric(std::move(FnAST));
+
+
         return;
     }
 
+    // std::cout << "add gpu fn: " << fn_name << "\n";
     FunctionProtos[fn_name] =
       std::make_unique<PrototypeAST>(FnAST->getProto());
     GpuFunctions[fn_name] = std::move(FnAST);
+    fn_called_gpu.push_back(fn_name);
 
     bool has_compiled_args = Fn_Compiled_Args.count(fn_name)>0;
     bool is_template = FnTemplates.count(fn_name)>0;
-
-    if (!has_compiled_args&&!is_template) {
-        getGpuFnCheck(fn_name);
-    }
+    // if (!has_compiled_args&&!is_template) {
+    //     getGpuFnCheck(fn_name);
+    // }
 
   } else {
     // Skip token for error recovery.
@@ -256,13 +269,9 @@ void CodegenTopLevelExpression(std::unique_ptr<FunctionAST> &FnAST) {
         ExitOnErr(std::move(Err));
 
 
-
-
     auto Sym = TheJIT->JIT->lookup("__anon_expr");
     auto *FP = Sym->toPtr<float (*)()>();
     float Result = FP();
-
-    // InitializeModule();
 }
 
 

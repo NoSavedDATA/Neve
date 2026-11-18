@@ -1377,6 +1377,7 @@ class PrototypeAST {
   
     
     void SetDefaultArgs(std::vector<std::unique_ptr<ExprAST>> Inits);
+    void SetOp(int);
     void SetDefaultArgs(std::vector<Data_Tree>);
   
     unsigned getBinaryPrecedence() const; 
@@ -1479,3 +1480,5 @@ extern std::unordered_map<std::string, std::vector<std::string>> ctor_init_vars,
 
 extern std::unordered_map<std::string, std::unordered_map<int, std::vector<std::vector<int>>>> fn_memid_alias;
 extern std::unordered_map<std::string,std::unordered_map<std::string, int>> fn_global_to_memid, fn_global_to_ownedid;
+
+extern std::vector<std::string> fn_called_gpu;

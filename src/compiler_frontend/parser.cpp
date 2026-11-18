@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <execinfo.h>
+#include <execution>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -178,6 +179,7 @@ Data_Tree Parse_Data_Type(std::string root_type, Parser_Struct *parser_struct, b
 
   Data_Tree data_type = Data_Tree(root_type);
 
+  // std::cout << "data " << root_type << ": " << parser_struct->line << "\n";
   if (CurTok=='[') {
       getNextToken(); // eat [
       int dims=0;
@@ -210,6 +212,7 @@ Data_Tree Parse_Data_Type(std::string root_type, Parser_Struct *parser_struct, b
       return data_type;
   }
 
+  // std::cout << " 2" << "\n";
   getNextToken(); // eat <  
   while(CurTok!='>') {
     std::string dt = IdentifierStr;
@@ -231,20 +234,29 @@ Data_Tree Parse_Data_Type(std::string root_type, Parser_Struct *parser_struct, b
 
     getNextToken(); // eat identifier
 
+      // std::cout << " 3 " << dt << "\n";
     Data_Tree nested_dt;
     
-    if(CurTok=='<'||CurTok=='[') 
+    if(CurTok=='<'||CurTok=='[') {
+        // std::cout << "parse nested " << "\n";
         nested_dt = Parse_Data_Type(dt, parser_struct);
+    }
     else if (IdentifierStr=="smem") {
+        // std::cout << "parse smem " << "\n";
       data_type.is_smem=true;
       nested_dt = Data_Tree(dt);
     } else {
       if (root_type=="layout") {
-          // std::cout << "ADD INT " << parser_struct->fn() << " " << IdentifierStr << "\n";
+          std::cout << "as layout " << parser_struct << "\n";
+          std::cout << "as layout " << IdentifierStr << "\n";
+          std::cout << "as layout " << parser_struct->base_name << "\n";
+          std::cout << "as layout " << parser_struct->fn() << "\n";
+          std::cout << "ADD INT " << parser_struct->fn() << " " << IdentifierStr << "\n";
           data_typeVars[parser_struct->fn()][IdentifierStr] = Data_Tree("int");
       }
       nested_dt = Data_Tree(dt);
     }
+    
     nested_dt.is_generic = is_generic_type;
     data_type.Nested_Data.push_back(nested_dt);
 
@@ -2605,7 +2617,8 @@ std::unique_ptr<PrototypeAST> ParsePrototype(Parser_Struct *parser_struct, bool 
   if (parser_struct->gpu==1)
       kernel_fn[FnName] = 1;
 
-
+  parser_struct->fnname = new Fnname(FnName);
+  parser_struct->base_name = FnName;
 
 
   std::string type;
@@ -2850,11 +2863,15 @@ std::unique_ptr<FunctionAST> ParseDefinition(Parser_Struct *parser_struct, std::
 
 
   auto Proto = ParsePrototype(parser_struct, is_constructor);
-  if (!Proto)
+  if (!Proto) {
+      std::cout << "failed to parse prototype " << "\n";
+      std::exit(0);
     return nullptr;
+  }
 
-  parser_struct->fnname = new Fnname(Proto->getName());
-  parser_struct->base_name = Proto->BaseName;
+  parser_struct->sfn(Proto->getName());
+  // parser_struct->fnname = new Fnname(Proto->getName());
+  // parser_struct->base_name = Proto->BaseName;
   parser_struct->has_compiled_args = Fn_Compiled_Args.count(parser_struct->fn())>0;
   
   std::vector<std::unique_ptr<ExprAST>> Body;
