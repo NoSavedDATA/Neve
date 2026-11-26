@@ -97,6 +97,8 @@ void set_user_functions() {
 	llvm_callee["min"] = min;
 	llvm_callee["max"] = max;
 	llvm_callee["shfl_sync"] = shfl_sync;
+	llvm_callee["llvmexp"] = llvmexp;
+	llvm_callee["llvmln"] = llvmln;
 	llvm_callee["swap_bit"] = swap_bit;
 	llvm_callee["ctz"] = ctz;
 	llvm_callee["simd_load"] = simd_load;

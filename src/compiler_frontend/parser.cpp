@@ -247,11 +247,11 @@ Data_Tree Parse_Data_Type(std::string root_type, Parser_Struct *parser_struct, b
       nested_dt = Data_Tree(dt);
     } else {
       if (root_type=="layout") {
-          std::cout << "as layout " << parser_struct << "\n";
-          std::cout << "as layout " << IdentifierStr << "\n";
-          std::cout << "as layout " << parser_struct->base_name << "\n";
-          std::cout << "as layout " << parser_struct->fn() << "\n";
-          std::cout << "ADD INT " << parser_struct->fn() << " " << IdentifierStr << "\n";
+          // std::cout << "as layout " << parser_struct << "\n";
+          // std::cout << "as layout " << IdentifierStr << "\n";
+          // std::cout << "as layout " << parser_struct->base_name << "\n";
+          // std::cout << "as layout " << parser_struct->fn() << "\n";
+          // std::cout << "ADD INT " << parser_struct->fn() << " " << IdentifierStr << "\n";
           data_typeVars[parser_struct->fn()][IdentifierStr] = Data_Tree("int");
       }
       nested_dt = Data_Tree(dt);

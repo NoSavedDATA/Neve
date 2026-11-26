@@ -63,7 +63,7 @@ inline void RegisterData() {
 bool need_re_emit_ptx=false;
 std::string EmitPtx(bool re_emit) {
     static std::string ptx;
-    std::cout << "Emit ptx " << (ptx.empty()) << "||" << re_emit << "||" << need_re_emit_ptx << "\n";
+    // std::cout << "Emit ptx " << (ptx.empty()) << "||" << re_emit << "||" << need_re_emit_ptx << "\n";
 
     if (ptx.empty() || re_emit || need_re_emit_ptx) {
         need_re_emit_ptx = false;
@@ -820,29 +820,36 @@ void SetKernelVars(std::string function_name) {
         PtxModule->getOrInsertFunction(
             "llvm.nvvm.read.ptx.sreg.ctaid.y",
             Builder->getInt32Ty());
+    FunctionCallee ntid_x = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.ntid.x", Builder->getInt32Ty());
+    FunctionCallee ntid_y = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.ntid.y", Builder->getInt32Ty());
+    FunctionCallee ntid_z = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.ntid.z", Builder->getInt32Ty());
 
-    FunctionCallee ntid_x =
-        PtxModule->getOrInsertFunction(
-            "llvm.nvvm.read.ptx.sreg.ntid.x",
-            Builder->getInt32Ty());
+    Value *bdim_x = Builder->CreateCall(ntid_x);
+    Value *bdim_y = Builder->CreateCall(ntid_y);
+    Value *bdim_z = Builder->CreateCall(ntid_z);
 
-    FunctionCallee nctaid_x =
-        PtxModule->getOrInsertFunction(
-            "llvm.nvvm.read.ptx.sreg.nctaid.x",
-            Builder->getInt32Ty());
+    Value *total_threads = Builder->CreateMul(Builder->CreateMul(bdim_x, bdim_y), bdim_z);
+    Value *num_warps     = Builder->CreateUDiv(Builder->CreateAdd(total_threads, const_int(31)), const_int(32));
+
+
+
 
     Value *tid  = Builder->CreateCall(tid_x);
     Value *bid  = Builder->CreateCall(ctaid_x);
     Value *bid_y= Builder->CreateCall(ctaid_y);
-    Value *bdim = Builder->CreateCall(ntid_x);
 
     Value *warp  = Builder->CreateSDiv(tid, const_int(32));
     Value *lane  = Builder->CreateSRem(tid, const_int(32));
 
+    function_values[function_name]["tN"] = total_threads;
     function_values[function_name]["tx"] = tid;
     function_values[function_name]["bx"] = bid;
     function_values[function_name]["by"] = bid_y;
     function_values[function_name]["warp"] = warp;
+    function_values[function_name]["warps"] = num_warps;
     function_values[function_name]["lane"] = lane;
 }
 

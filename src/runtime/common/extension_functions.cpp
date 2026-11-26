@@ -201,3 +201,22 @@ bool CheckIsEquivalent(std::string LType, std::string RType) {
   }
   return false;
 }
+bool is_int(const std::string& str) {
+    if (str.empty()) return false;
+    
+    int val;
+    const char* last = str.data() + str.size();
+    auto [ptr, ec] = std::from_chars(str.data(), last, val);
+    
+    return ec == std::errc() && ptr == last;
+}
+
+bool is_float(const std::string& str) {
+    if (str.empty()) return false;
+    
+    double val;
+    const char* last = str.data() + str.size();
+    auto [ptr, ec] = std::from_chars(str.data(), last, val);
+    
+    return ec == std::errc() && ptr == last && !is_int(str);
+}

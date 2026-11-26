@@ -193,15 +193,17 @@ void HandleGpuDef() {
     if (FnAST->getProto().is_generic) {
         // std::cout << "--generic of " << fn_name << "\n";
 
-        if (FnAST->getProto().IsOperator) {
+        // if (FnAST->getProto().IsOperator) {
             LogBlue("PROTO IS OP " + fn_name);
             Template_FnAST[fn_name][FnAST->getProto().CArgs] = FnAST.get();
             fn_called_gpu.push_back(fn_name);
             FunctionProtos[fn_name] =
               std::make_unique<PrototypeAST>(FnAST->getProto());
             GpuFunctions[fn_name] = std::move(FnAST);
-        } else
-            TheJIT->addGeneric(std::move(FnAST));
+        // } else {
+        //     std::cout << "add GENERIC fn: " << fn_name << "\n";
+        //     TheJIT->addGeneric(std::move(FnAST));
+        // }
 
 
         return;
@@ -433,6 +435,13 @@ void build_dicts() {
   Function_Required_Arg_Count["max"] = 2;
 
 
+  // exp
+  function_return_overwrite["llvmexp"] = max_ret_dt;
+  Function_Arg_DataTypes["llvmexp"]["0"] = Data_Tree("Scope_Struct");
+  Function_Arg_DataTypes["llvmexp"]["1"] = Data_Tree("any");
+  fn_argnames["llvmexp"] = {"0", "1"};
+  Function_Required_Arg_Count["llvmexp"] = 1;
+
 
   // c_open
   fn_ret_dt["c_open"] = Data_Tree("int");
@@ -558,6 +567,8 @@ void build_dicts() {
   Function_Arg_DataTypes["shfl_sync"]["1"] = Data_Tree("int");
   fn_argnames["shfl_sync"] = {"0", "1"};
   Function_Required_Arg_Count["shfl_sync"] = 2;
+
+
 
   // cp_async16
   fn_ret_dt["cp_async16"] = Data_Tree("void");

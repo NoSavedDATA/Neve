@@ -780,6 +780,7 @@ class NameableCall : public Nameable, public OwnedHolder, public ArgsBasedExpr {
   std::string ReturnType="";
   std::vector<Data_Tree> Types;
   CallArgsTy CompiledArgsVec;
+  std::vector<std::tuple<std::string, std::string, Data_Tree>> DynamicArgs;
 
   NameableCall(Parser_Struct *, std::unique_ptr<Nameable> Inner, std::vector<std::unique_ptr<ExprAST>> Args, CallArgsTy);
 
@@ -789,7 +790,9 @@ class NameableCall : public Nameable, public OwnedHolder, public ArgsBasedExpr {
   Value *codegen_reserve(Value *scope_struct);
   Value *codegen_tile(Value *scope_struct);
   Data_Tree GetDataTree(bool from_assignment=false) override;
+  FnCompiledValues GetSubmitedCValues();
   bool GetNeedGCSafePoint() override;
+  void Codegen_Dynamic_Args(Value*,std::vector<Value *> &ArgsV);
   void Checks() override;
   int GetIsOwned() override;
   std::vector<int> GetMemId() override;
@@ -1349,6 +1352,7 @@ class PrototypeAST {
     public:
     std::string BaseName, Name, Class, Method;
     int version=0, Line=-1;
+    bool got_smem=false;
   
     unsigned Precedence; // Precedence if a binary op.
   
@@ -1377,6 +1381,7 @@ class PrototypeAST {
   
     
     void SetDefaultArgs(std::vector<std::unique_ptr<ExprAST>> Inits);
+    void CheckSmem(std::vector<llvm::Type *> &);
     void SetOp(int);
     void SetDefaultArgs(std::vector<Data_Tree>);
   

@@ -2,6 +2,7 @@
 #include "llvm/IR/Value.h"
 #include "llvm/IR/Verifier.h"
 
+#include <bits/types/struct_sched_param.h>
 #include <execution>
 #include <future>
 #include <iterator>
@@ -3062,12 +3063,12 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
 
 
                 for (auto &[name, _, dt] : DynamicArgs) {
-                    std::cout << "Send dyn " << name << "\n";
                     std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
                             name, 1);
                     nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
                     Args.push_back(nameable->codegen(scope_struct));
                 }
+
                 parser_struct->dyn_args.clear();
 
                 for (auto &dyn : dynamic_args) {
@@ -3076,7 +3077,6 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
 
                 if (parser_struct->gpu>0) {
                     Args.push_back(get_smem_offset(parser_struct));
-                    // Args.push_back(const_int(0));
                 }
 
                 // PtxModule->print(llvm::errs(), nullptr);
@@ -4645,9 +4645,29 @@ std::string mangle_cargs_proto(std::string fn_name, bool inc) {
     int idx = (Fn_Last_Version.count(fn_name)==0) ? 0 : Fn_Last_Version[fn_name];
     if (inc)
         Fn_Last_Version[fn_name]++;
+    if (idx==0)
+        return fn_name;
     return fn_name+"_"+std::to_string(idx);
 }
 
+
+
+void PrototypeAST::CheckSmem(std::vector<llvm::Type *> &types) {
+    if (parser_struct->gpu==2)
+        types.push_back(intTy);
+    
+    if (got_smem)
+        return;
+    got_smem = true;
+
+    if (parser_struct->gpu==2) {
+        Args.push_back("smem_offset");
+        // std::cout << "Name: " << Name << "\n";
+        // for(auto &arg : Args) {
+        //     std::cout << "arg " << arg << "\n";
+        // }
+    }
+}
 
 Function *PrototypeAST::codegen(std::vector<std::unique_ptr<Arg_Pair>> *dynamic_args) {
     if (!ShallCodegen)
@@ -4675,10 +4695,7 @@ Function *PrototypeAST::codegen(std::vector<std::unique_ptr<Arg_Pair>> *dynamic_
         }
     }
 
-    if (parser_struct->gpu==2) {
-        types.push_back(intTy);
-        Args.push_back("smem_offset");
-    }
+    CheckSmem(types);
 
 
     llvm::Type *retTy = get_type_from_data(parser_struct, ReturnType);
@@ -4690,13 +4707,17 @@ Function *PrototypeAST::codegen(std::vector<std::unique_ptr<Arg_Pair>> *dynamic_
     bool has_compiled_args = Fn_Compiled_Args.count(fn_name)>0;
     if (has_compiled_args) {
         fn_name = mangle_cargs_proto(fn_name, true);
+        // std::cout << "MANGLE: " << fn_name << "\n";
+        // std::cout << "module: " << PtxModule.get() << "\n";
+        // bt(5);
     }
 
     auto linkage = (parser_struct->gpu==2) ?\
                      Function::InternalLinkage : Function::ExternalLinkage;
 
-    auto llvm_module = (parser_struct->gpu>0) ? PtxModule.get() : TheModule.get();
-    Function *F = Function::Create(FT, linkage, fn_name, llvm_module);
+
+    Function *F = Function::Create(FT, linkage, fn_name,
+            (parser_struct->gpu>0) ? PtxModule.get() : TheModule.get());
 
     // Set names for all arguments.
     unsigned Idx = 0;
@@ -4888,7 +4909,6 @@ Value *CastNum(Parser_Struct *parser_struct, Value *ctx, Value *val, Data_Tree L
 
 void InitArray(Parser_Struct *parser_struct, Value *ctx, Value *dest_ptr, Value *size, std::unique_ptr<ExprAST> &InitVal,
                 Data_Tree dt) {
-    std::cout << "------INIT ARRAY" << "\n";
     Data_Tree init_dt = InitVal->GetDataTree();
     llvm::Type *ty = get_type_from_data(parser_struct, dt);
     Value *init_val = InitVal->codegen(ctx);
@@ -6087,6 +6107,27 @@ Value *NameableCall::codegen_reserve(Value *scope_struct) {
     return const_int(0);
 }
 
+void NameableCall::Codegen_Dynamic_Args(Value *scope_struct, std::vector<Value *> &ArgsV) {
+  std::vector<std::string> dyn_sent;
+  for (auto &[name, _, dt] : DynamicArgs) {
+      if (in_vec(name, dyn_sent))
+          continue;
+      // std::cout << "dyn arg: " << Callee << " | " << name << "\n";
+
+      if (is_float(name))
+          ArgsV.push_back(const_int(std::stoi(name)));
+      else if (name=="") {
+
+          LogErrorS(Line, "Unmatched layout parameter nested type.");
+      } else {
+          dyn_sent.push_back(name);
+          std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
+                name, 1);
+          nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
+          ArgsV.push_back(nameable->codegen(scope_struct));
+      }
+  }
+}
 
 Value *NameableCall::codegen_append(Value *scope_struct) {  
 
@@ -6203,6 +6244,8 @@ Value *NameableCall::codegen(Value *scope_struct) {
     if (is_tile)
         return codegen_tile(scope_struct); 
     
+    // if (parser_struct->gpu==0)
+    // p2t("call: " + Callee);
 
     bool may_allocate = ((!is_nsk_fn||Callee=="scope_struct_Sweep")&&\
                           gpu_fn.count(Callee)==0&&llvm_callee.count(Callee)==0);
@@ -6279,11 +6322,19 @@ Value *NameableCall::codegen(Value *scope_struct) {
         for (int i=0; i<Args.size(); ++i)
             ArgsV.push_back(Args[i]->codegen(scope_struct));
     }
+
     if (shall_swap)
         previous_obj = swap_scope_obj(scope_struct, obj_ptr); 
 
   Codegen_Partialtakes(parser_struct, this, CArgs, BaseCallee, partialtakes, ArgsV);
 
+  Codegen_Dynamic_Args(scope_struct,ArgsV);
+
+
+
+  if (parser_struct->gpu>0) {
+      ArgsV.push_back(get_smem_offset(parser_struct));
+  }
 
 
   if (Callee=="array_clear")
@@ -6295,7 +6346,7 @@ Value *NameableCall::codegen(Value *scope_struct) {
     }
   }
   
-
+  // std::cout << "call: " << Callee << "\n";
 
 
   Value *ret;
@@ -6320,8 +6371,6 @@ Value *NameableCall::codegen(Value *scope_struct) {
   } else {
     if (gpu_fn.count(Callee)>0) {
         std::vector<Value*> ArgsV_slice(ArgsV.begin()+1, ArgsV.end()); // skip ctx
-        ArgsV_slice.push_back(get_smem_offset(parser_struct));
-        // ArgsV_slice.push_back(const_int(0));
         ret = callret(Callee, ArgsV_slice);
     } else
         ret = callret(Callee, ArgsV);
@@ -6342,11 +6391,7 @@ Value *NameableCall::codegen(Value *scope_struct) {
   }
   
 
-  // if(ReturnType=="")
-  //   when it is void
 
-  if(ReturnType=="void_ptr")
-    LogErrorS(-1, "return " + Callee);
 
 
   if(begins_with(Callee, "map_get_")) {

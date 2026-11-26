@@ -313,7 +313,7 @@ bool CompareDTs(std::vector<Data_Tree> l, std::vector<Data_Tree> r, bool accept_
         // std::cout << "COMPARE" << "\n";
         // l[i].Print();
         // r[i].Print();
-        //
+
         if (l[i].Type=="any"||r[i].Type=="any")
             continue;
         if (match_borrows) {
@@ -332,6 +332,18 @@ bool CompareDTs(std::vector<Data_Tree> l, std::vector<Data_Tree> r, bool accept_
     return true;
 }
 
+bool MatchLayouts(Data_Tree &lhs, Data_Tree &rhs, bool accept_layout) {
+    if (lhs.Type!="layout")
+        return true;
+    if (!accept_layout&&lhs.Type=="layout")
+        return false;
+    if (lhs.HasSmem()!=rhs.HasSmem())
+        return false;
+    if (lhs.Nested_Data.size()!=rhs.Nested_Data.size())
+        return false;
+    return true;
+}
+
 bool CompareDTs(CallArgsTy cargs, CallArgsTy rcargs, bool accept_layout=true, bool match_borrows=false) {
     if(match_borrows&&
        (cargs.template_ret.is_borrow!=rcargs.template_ret.is_borrow
@@ -345,7 +357,7 @@ bool CompareDTs(CallArgsTy cargs, CallArgsTy rcargs, bool accept_layout=true, bo
         // std::cout << "COMPARE" << "\n";
         // l[i].Print();
         // r[i].Print();
-        //
+
         if (l[i].Type=="any"||r[i].Type=="any")
             continue;
         if (match_borrows) {
@@ -356,8 +368,10 @@ bool CompareDTs(CallArgsTy cargs, CallArgsTy rcargs, bool accept_layout=true, bo
             if (l[i].is_view!=r[i].is_view)
                 return false;
         }
-        if (!accept_layout&&l[i].Type=="layout")
+        if (!MatchLayouts(l[i], r[i], accept_layout))
             return false;
+        // if (!accept_layout&&l[i].Type=="layout")
+        //     return false;
         if (l[i].Compare(r[i])>0)
             return false;
     }
@@ -461,12 +475,17 @@ void AssignGenericTypes(Parser_Struct *parser_struct, CallArgsTy &cargs, CallArg
 }
 
 
-std::vector<std::tuple<std::string, std::string, Data_Tree>> GetDynamicArgs(Parser_Struct *parser_struct, int Line, std::string fn,
-                        CallArgsTy CArgs, bool &found) {
+std::vector<std::tuple<std::string,std::string,Data_Tree>> GetDynamicArgs(
+                Parser_Struct *parser_struct, int Line, std::string fn,
+                CallArgsTy CArgs, bool &found, bool must_find=true) {
     FunctionAST *fn_ast=nullptr; 
+    int count=0;
     for (auto &tpair : Template_FnAST[fn]) {
         CallArgsTy t_templ = tpair.first;
         CallArgsTy templ = t_templ;
+        
+
+
 
         if (!CompareDTs(CArgs.dts, templ.dts, true, false))
             continue;
@@ -477,6 +496,9 @@ std::vector<std::tuple<std::string, std::string, Data_Tree>> GetDynamicArgs(Pars
 
         return templ.dyn_args;
     }
+
+    if (!must_find)
+        return {};
 
     int i=0;
     std::cout << "\nFound" << "\n";
@@ -490,15 +512,18 @@ std::vector<std::tuple<std::string, std::string, Data_Tree>> GetDynamicArgs(Pars
     std::cout << "\nSent" << "\n";
     print_dt_vec(CArgs.dts);
     LogErrorS(Line, "Could not match arguments for "+fn);
-
 }
 
 
 std::string GetFnVersion(Parser_Struct *parser_struct, std::string fn, CallArgsTy CArgs, bool &found, bool accept_layout, bool match_owned) {
     found = true;
+
+
+    int i=0;
     for (auto cargs : FnVersion[fn]) {
-        // if(fn=="bar") {
+        // if (begins_with(fn, "layout")) {
         //     std::cout << "FOUND FOR " << cargs.version_str << "\n";
+        //     std::cout << " " << i << " | " << FnVersion[fn].size() << "\n";
         //     print_dt_vec(CArgs.dts);
         //     print_dt_vec(cargs.dts);
         // }
@@ -2206,6 +2231,10 @@ Data_Tree LayoutExprAST::GetDataTree(bool) {
         std::string name = (expr) ? CArgs[i]->expr->Name : CArgs[i]->name;
         dt.Nested_Data.push_back(Data_Tree(name));
     }
+    if (smem)
+        dt.Nested_Data.push_back(Data_Tree("smem"));
+
+    dt.is_smem = smem;
     return dt;
 }
 
@@ -2359,6 +2388,14 @@ FnCompiledValues BinaryExprAST::GetSubmitedCValues() {
     GetSubmitedCValues_Recursive(cvalues, parser_struct, R_dt);
     return cvalues;
 }
+
+FnCompiledValues NameableCall::GetSubmitedCValues() {
+    FnCompiledValues cvalues;
+    for(auto &type : Types) 
+        GetSubmitedCValues_Recursive(cvalues, parser_struct, type);
+    return cvalues;
+}
+
 
 
 
@@ -2515,9 +2552,8 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
       if (Op!='=') {
           std::string fn = (has_generic) ? Operation : operation; 
 
-          std::cout << "GENERIC OP " << fn << " () " << has_generic << "\n";
-
-          std::cout << " " << (Template_FnAST.count(fn)>0) << "\n";
+          // std::cout << "GENERIC OP " << fn << " () " << has_generic << "\n";
+          // std::cout << " " << (Template_FnAST.count(fn)>0) << "\n";
 
           if (Template_FnAST.count(fn)>0) {
             bool found;
@@ -2530,15 +2566,15 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
                     Types.push_back(parent_dt);
                 }
             }
-            std::cout << "FUSED " << is_fused << "\n";
-            L_dt.Print();
-            R_dt.Print();
+            // std::cout << "FUSED " << is_fused << "\n";
+            // L_dt.Print();
+            // R_dt.Print();
 
             CallArgsTy CArgs = CallArgsTy(Types);
             CArgs.cvalues = GetSubmitedCValues();
             std::string pre = Operation;
             Operation = GetFnVersion(parser_struct, Operation, CArgs, found, true, true);
-            std::cout << "\n\t\033[31m" << Operation << " | " << pre << "\033[0m\n\n";
+            // std::cout << "\n\t\033[31m" << Operation << " | " << pre << "\033[0m\n\n";
 
             if (!found) {
                 Operation = GenTemplate(parser_struct, fn, CArgs,
@@ -2549,7 +2585,6 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
             FunctionChecks(Operation);
 
 
-            std::cout << "found? " << found << "\n";
 
             if (found) {
                 IsCall=true;
@@ -3304,8 +3339,12 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
     // }
     if (!IsOperator)
         version = SetFnVersion(this->Name, CArgs, overwrite);
-    if (version!=0)
+    if (version!=0) {
+
         this->Name += "_"+std::to_string(version);
+        std::cout << "\n\t\033[33mSet version " << this->Name << "\033[0m\n\n";
+        print_dt_vec(CArgs.dts);
+    }
 
 
     std::vector<std::string> arg_names, layout_dyn_args;
@@ -3331,21 +3370,23 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
 
 
         if (arg.Type=="layout") {
-            // std::cout << "add  " << this->Name << " layout " << arg_name << "\n";
             for(int i=1; i<arg.Nested_Data.size(); ++i)  {
                 std::string dyn_arg = arg.Nested_Data[i].Type;
-                if (!in_vec(dyn_arg,layout_dyn_args))
-                    layout_dyn_args.push_back(dyn_arg);
+                if (dyn_arg=="smem")
+                    continue;
+                if (in_vec(dyn_arg,layout_dyn_args))
+                    continue;
+                layout_dyn_args.push_back(dyn_arg);
             }
         }
     }
 
     for(auto &dyn_arg : layout_dyn_args) {
         data_typeVars[this->Name][dyn_arg] = Data_Tree("int");
-        std::cout << "push dyn arg " << dyn_arg << "\n";
         this->Args.push_back(dyn_arg);
         this->Types.push_back(Data_Tree("int"));
     }
+
 
     parser_struct->memid_arg_offset=(this->Name=="__anon_expr")
         ? OM_start_offset : *parser_struct->mem_id;
@@ -3365,8 +3406,6 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
     }
 
     parser_struct->has_compiled_args = Fn_Compiled_Args.count(this->Name)>0;
-
-
 }
 
 const std::string &PrototypeAST::getName() const { return Name; }
@@ -3615,6 +3654,8 @@ Data_Tree Nameable::GetDataTree(bool from_assignment) {
     }
     else if (in_vec(Name, int_fn_values))
         data_type = Data_Tree("int");
+    else if (Name=="exp")
+        data_type = Data_Tree("any");
     else if (IsPositionalArg(parser_struct, Name)) {
         data_type = Data_Tree("any");
         return data_type;
@@ -3854,7 +3895,10 @@ void NameableCall::Checks() {
   }
 
 
-
+  if(Callee=="exp")
+      Callee="llvmexp";
+  if(Callee=="ln")
+      Callee="llvmln";
 
   if(Callee=="map_keys") {
     std::string map_ty = this->Inner->GetDataTree().Nested_Data[0].Type;
@@ -3945,11 +3989,23 @@ void NameableCall::Checks() {
 
 
 
-  if (is_obj||(is_method&&!is_native_method))
+  if (is_obj||(is_method&&!is_native_method)) {
+    // if(begins_with(Callee, "layout")||begins_with(Callee, "flash")) {
+    //   std::cout << Callee << " push " << "\n";
+    //   Inner->GetDataTree().Print();
+    // }
       Types.push_back(Inner->GetDataTree());
-  for (auto &arg : Args)
+  }
+  for (auto &arg : Args) {
+    // if(begins_with(Callee, "layout")||begins_with(Callee, "flash")) {
+    //   std::cout << Callee << " push " << "\n";
+    //   arg->GetDataTree().Print();
+    // }
       Types.push_back(arg->GetDataTree());
+
+  }
   CArgs = CallArgsTy(Types);
+  CArgs.cvalues = GetSubmitedCValues();
 
 
   if (Callee=="array_copy"&&Inner->GetIsOwned()!=OM_non_obj)
@@ -3973,6 +4029,7 @@ void NameableCall::Checks() {
       if (Callee!=BaseCallee && gpu_fn.count(BaseCallee)>0)
         gpu_fn[Callee] = 1;
 
+
       TemplateSolveCompiledArgs(Callee, BaseCallee);
 
       fn_deps[parser_struct->fn()].push_back(Callee);
@@ -3981,6 +4038,11 @@ void NameableCall::Checks() {
   for(auto &arg : Args)
     arg->Checks();
 
+
+
+  bool found=false;
+  DynamicArgs = GetDynamicArgs(parser_struct, Line, Callee,
+                               CallArgsTy(Types), found, false);
 
 
   // if (MemId==OM_non_obj)

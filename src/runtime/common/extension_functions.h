@@ -153,6 +153,11 @@ bool in_composite(T query,
 
 bool is_number(std::string s); 
 
+bool is_int(const std::string& str); 
+
+bool is_float(const std::string& str);
+
+
 int round_nearest_pow2(int x); 
 
 bool CheckIsEquivalent(std::string LType, std::string RType);

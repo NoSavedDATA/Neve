@@ -126,7 +126,7 @@ inline Function *getFunctionCheck(std::string Name) {
   if (FI != FunctionProtos.end())
     return FI->second->codegen();
 
-  bt(10);
+  // bt(10);
   LogError(-1, "(getFunctionCheck) The function " + Name + " was not found.");
   return nullptr;
 }
@@ -170,6 +170,8 @@ inline Function *getGpuFnCheck(const std::string &Name) {
             return F;
         }
     }
+    // std::cout << "NOT FOUND " << Name << "\n";
+    // std::cout << "module: " << PtxModule.get() << "\n";
 
     auto FI = FunctionProtos.find(Name);
     if (FI == FunctionProtos.end())
@@ -177,8 +179,9 @@ inline Function *getGpuFnCheck(const std::string &Name) {
 
     Function *F = FI->second->codegen();
 
-    if (F->empty())
+    if (F->empty()) {
         GpuFunctions[Name]->codegen_gpu();
+    }
 
 
     return F;

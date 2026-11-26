@@ -663,6 +663,9 @@ Value *max(Parser_Struct * parser_struct, Function *TheFunction,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
     std::string type = args_type[0].Type;
     Value *x=ArgsV[0], *y=ArgsV[1];
+    if (type=="layout")
+        type = args_type[0].Nested_Data[0].Type;
+
     if (type=="float")
         return Builder->CreateMaxNum(x, y);
     if (in_vec(type,int_types)) {
@@ -671,7 +674,7 @@ Value *max(Parser_Struct * parser_struct, Function *TheFunction,
     }
     
     std::string fn = "max_"+type;
-    if (auto *F = TheModule->getFunction(fn))
+    if (auto *F = CurModule->getFunction(fn))
         return callret(fn, {scope_struct, x, y});
 
     LogErrorC(parser_struct->line, "Could not handle max op for: " + type);
@@ -680,6 +683,61 @@ Value *max(Parser_Struct * parser_struct, Function *TheFunction,
 }
 
 
+Value *llvmexp(Parser_Struct *parser_struct, Function *TheFunction,
+           std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+           Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
+    std::string type = args_type[0].Type;
+    Value *x = ArgsV[0];
+    if (type == "layout")
+        type = args_type[0].Nested_Data[0].Type;
+
+    if (type == "float") {
+        Type *fTy = x->getType();
+        // log2(e) = 1.4426950408889634
+        Value *log2e = ConstantFP::get(fTy, 1.4426950408889634);
+        Value *scaled = Builder->CreateFMul(x, log2e, "mul_log2e");
+        Function *exp2Fn = Intrinsic::getDeclaration(CurModule, Intrinsic::exp2, {fTy});
+        return Builder->CreateCall(exp2Fn, {scaled}, "exp_tmp");
+    }
+    if (in_vec(type, int_types)) {
+        Value *fx = Builder->CreateSIToFP(x, Type::getFloatTy(*TheContext), "itofp");
+        Function *expFn = Intrinsic::getDeclaration(CurModule, Intrinsic::exp, {fx->getType()});
+        return Builder->CreateCall(expFn, {fx}, "exp_tmp");
+    }
+
+    std::string fn = "exp_" + type;
+    if (auto *F = CurModule->getFunction(fn))
+        return callret(fn, {scope_struct, x});
+
+    LogErrorC(parser_struct->line, "Could not handle exp op for: " + type);
+    return const_int(0);
+}
+
+Value *llvmln(Parser_Struct *parser_struct, Function *TheFunction,
+          std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+          Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
+    std::string type = args_type[0].Type;
+    Value *x = ArgsV[0];
+    if (type == "layout")
+        type = args_type[0].Nested_Data[0].Type;
+
+    if (type == "float") {
+        Function *logFn = Intrinsic::getDeclaration(CurModule, Intrinsic::log, {x->getType()});
+        return Builder->CreateCall(logFn, {x}, "ln_tmp");
+    }
+    if (in_vec(type, int_types)) {
+        Value *fx = Builder->CreateSIToFP(x, Type::getFloatTy(*TheContext), "itofp");
+        Function *logFn = Intrinsic::getDeclaration(CurModule, Intrinsic::log, {fx->getType()});
+        return Builder->CreateCall(logFn, {fx}, "ln_tmp");
+    }
+
+    std::string fn = "ln_" + type;
+    if (auto *F = CurModule->getFunction(fn))
+        return callret(fn, {scope_struct, x});
+
+    LogErrorC(parser_struct->line, "Could not handle ln op for: " + type);
+    return const_int(0);
+}
 
 Value *err(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,

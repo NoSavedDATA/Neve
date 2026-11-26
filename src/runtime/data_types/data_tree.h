@@ -31,6 +31,7 @@ struct Data_Tree {
     bool IsFromArena() const;
     bool IsTraversable() const;
     bool IsInteger() const;
+    bool HasSmem() const;
     bool IsBuffered() const;
     bool HasGeneric() const;
     bool IsLayoutUnpack(Data_Tree R) const;

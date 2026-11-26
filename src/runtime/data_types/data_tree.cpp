@@ -32,6 +32,16 @@ bool Data_Tree::IsLayoutUnpack(Data_Tree R) const {
 }
 
 
+bool Data_Tree::HasSmem() const {
+    if (Type!="layout")
+        return false;
+    for(auto &nested : Nested_Data)
+        if (nested.Type=="smem")
+            return true;
+    return false;
+}
+
+
 bool Data_Tree::Has(std::string type) const {
     if (type==Type)
         return true;

@@ -117,6 +117,8 @@ void gen_generics() {
             TheJIT->fn_map[base_name]->codegen();   
         }
 
+        // std::cout << "generic: " << base_name << "\n";
+
         fn_ast->parser_struct->sfn(fn);
         fn_ast->function_name = fn;
         fn_ast->parser_struct->base_name = base_name;
@@ -159,7 +161,7 @@ void gen_fn(std::string fn, std::vector<std::string> &seen,
 
 llvm::Error KaleidoscopeJIT::genAST() {
 
-    // std::cout << "\n\n -- codegen --" << "\n\n\n";
+    std::cout << "\n\n -- codegen --" << "\n\n\n";
 
     warmup_generics();
     fn_map["__anon_expr"]->codegen(); // let main setup globals
@@ -171,11 +173,13 @@ llvm::Error KaleidoscopeJIT::genAST() {
     // if (!has_compiled_args&&!is_template) {
 
     
-    // for(auto &[fn_name, fn] : GpuFunctions) {
-
     // for(auto &fn_name : fn_called_gpu) {
+    //     std::cout << "list " << fn_name << "\n";
+    // }
+
     for (int i=fn_called_gpu.size()-1;i>=0;--i) {
         std::string fn_name = fn_called_gpu[i];
+        // std::cout << "handle " << fn_name << "\n";
         getGpuFnCheck(fn_name);
     }
 
