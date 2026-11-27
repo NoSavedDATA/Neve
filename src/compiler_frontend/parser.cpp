@@ -2633,7 +2633,9 @@ std::unique_ptr<PrototypeAST> ParsePrototype(Parser_Struct *parser_struct, bool 
 
   if(is_compiler_main)
       return std::make_unique<PrototypeAST>(parser_struct, FnName,
-                                            return_type, _class, method, std::move(ArgNames),
+                                            return_type, _class,
+                                            method,
+                                            std::move(ArgNames),
                                             std::move(Types),
                                             false,
                                             BinaryPrecedence);
@@ -2641,7 +2643,8 @@ std::unique_ptr<PrototypeAST> ParsePrototype(Parser_Struct *parser_struct, bool 
   if (CurTok=='<') {
       TemplateAST *tstmt = ParseTemplateProto(parser_struct, FnName, return_data_type, is_op);
       auto proto = std::make_unique<PrototypeAST>(parser_struct, "",
-                                            return_type, "", "", std::move(ArgNames),
+                                            return_type, "", "",
+                                            std::move(ArgNames),
                                             std::move(Types),
                                             false,
                                             BinaryPrecedence);
@@ -2801,7 +2804,9 @@ std::unique_ptr<PrototypeAST> ParsePrototype(Parser_Struct *parser_struct, bool 
   //       std::cout << ">>>>>>GENERIC PROTOTYPE  " << FnName << "\n";
 
   auto proto = std::make_unique<PrototypeAST>(parser_struct, FnName,
-                                         return_data_type, _class, method, std::move(ArgNames),
+                                         return_data_type, _class,
+                                         method,
+                                         std::move(ArgNames),
                                          std::move(Types), is_op,
                                          BinaryPrecedence);
   proto->SetDefaultArgs(std::move(Inits));

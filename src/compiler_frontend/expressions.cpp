@@ -306,6 +306,19 @@ void AddFnVersion(std::string fn, CallArgsTy CArgs, int idx) {
     FnVersion[fn].push_back(CArgs);
 }
 
+bool MatchLayouts(Data_Tree &lhs, Data_Tree &rhs, bool accept_layout) {
+    if (lhs.Type!="layout")
+        return true;
+    if (!accept_layout&&lhs.Type=="layout")
+        return false;
+    if (lhs.HasSmem()!=rhs.HasSmem())
+        return false;
+    if (lhs.Nested_Data.size()!=rhs.Nested_Data.size())
+        return false;
+    return true;
+}
+
+
 bool CompareDTs(std::vector<Data_Tree> l, std::vector<Data_Tree> r, bool accept_layout=true, bool match_borrows=false) {
     if(l.size()!=r.size())
         return false;
@@ -324,7 +337,9 @@ bool CompareDTs(std::vector<Data_Tree> l, std::vector<Data_Tree> r, bool accept_
             if (l[i].is_view!=r[i].is_view)
                 return false;
         }
-        if (!accept_layout&&l[i].Type=="layout")
+        // if (!accept_layout&&l[i].Type=="layout")
+        //     return false;
+        if (!MatchLayouts(l[i], r[i], accept_layout))
             return false;
         if (l[i].Compare(r[i])>0)
             return false;
@@ -332,17 +347,6 @@ bool CompareDTs(std::vector<Data_Tree> l, std::vector<Data_Tree> r, bool accept_
     return true;
 }
 
-bool MatchLayouts(Data_Tree &lhs, Data_Tree &rhs, bool accept_layout) {
-    if (lhs.Type!="layout")
-        return true;
-    if (!accept_layout&&lhs.Type=="layout")
-        return false;
-    if (lhs.HasSmem()!=rhs.HasSmem())
-        return false;
-    if (lhs.Nested_Data.size()!=rhs.Nested_Data.size())
-        return false;
-    return true;
-}
 
 bool CompareDTs(CallArgsTy cargs, CallArgsTy rcargs, bool accept_layout=true, bool match_borrows=false) {
     if(match_borrows&&
@@ -368,10 +372,10 @@ bool CompareDTs(CallArgsTy cargs, CallArgsTy rcargs, bool accept_layout=true, bo
             if (l[i].is_view!=r[i].is_view)
                 return false;
         }
-        if (!MatchLayouts(l[i], r[i], accept_layout))
-            return false;
         // if (!accept_layout&&l[i].Type=="layout")
         //     return false;
+        if (!MatchLayouts(l[i], r[i], accept_layout))
+            return false;
         if (l[i].Compare(r[i])>0)
             return false;
     }
@@ -476,19 +480,23 @@ void AssignGenericTypes(Parser_Struct *parser_struct, CallArgsTy &cargs, CallArg
 
 
 std::vector<std::tuple<std::string,std::string,Data_Tree>> GetDynamicArgs(
-                Parser_Struct *parser_struct, int Line, std::string fn,
+                Parser_Struct *parser_struct, int Line,
+                std::string fn,
                 CallArgsTy CArgs, bool &found, bool must_find=true) {
     FunctionAST *fn_ast=nullptr; 
     int count=0;
     for (auto &tpair : Template_FnAST[fn]) {
         CallArgsTy t_templ = tpair.first;
         CallArgsTy templ = t_templ;
-        
-
-
 
         if (!CompareDTs(CArgs.dts, templ.dts, true, false))
             continue;
+
+        // std::cout << "----\n " << fn << "\n";
+        // std::cout << "assign " << count << "/" << Template_FnAST[fn].size() << "\n";
+        // print_dt_vec(CArgs.dts);
+        // std::cout << "to " << "\n";
+        // print_dt_vec(templ.dts);
 
         fn_ast = tpair.second;
         FnCompiledValues cvalues;
@@ -1230,6 +1238,9 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
     SetDefaultArgs(templ.dts);
 
 
+
+    std::vector<std::string> layout_dyn_args;
+
     std::map<int,std::string> argmemid_to_name;
     int size = CArgs.args.size();
     for (int i=0; i<size; ++i) {
@@ -1256,8 +1267,30 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
           if (dt.is_view)
               fn_views[fn].push_back(memid);
         }
+
+
+        // if (dt.Type=="layout") {
+        //     for(int i=1; i<dt.Nested_Data.size(); ++i)  {
+        //         std::string dyn_arg = dt.Nested_Data[i].Type;
+        //         if (dyn_arg=="smem")
+        //             continue;
+        //         if (in_vec(dyn_arg,layout_dyn_args))
+        //             continue;
+        //         layout_dyn_args.push_back(dyn_arg);
+        //     }
+        // }
     }
+
+    for(auto &dyn_arg : layout_dyn_args) {
+        data_typeVars[this->Name][dyn_arg] = Data_Tree("int");
+        this->Args.push_back(dyn_arg);
+        this->Types.push_back(Data_Tree("int"));
+    }
+
+
     for (auto &[_, name, dt] : CArgs.dyn_args) {
+        if (in_vec(name, layout_dyn_args))
+            continue;
         this->Args.push_back(name);
         this->Types.push_back(dt);
         data_typeVars[this->Name][name] = dt;
@@ -2544,6 +2577,26 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
   else if (elements_type_return.count(Elements)>0)
     type = elements_type_return[Elements];
   else if (is_store_sugar) {
+      if (LType=="layout") {
+          std::vector<Data_Tree> Types = {L_dt, R_dt};
+          std::string fn = (has_generic) ? Operation : operation; 
+            bool found;
+
+            CallArgsTy CArgs = CallArgsTy(Types);
+            CArgs.cvalues = GetSubmitedCValues();
+            Operation = GetFnVersion(parser_struct, Operation, CArgs, found, true, true);
+
+            if (!found) {
+                Operation = GenTemplate(parser_struct, fn, CArgs,
+                        found, !has_generic);
+            }
+
+            DynamicArgs = GetDynamicArgs(parser_struct, Line, fn, CArgs, found);
+
+            FunctionChecks(Operation);
+
+      }
+
       if (auto *rstmt = dynamic_cast<BinaryExprAST*>(RHS.get()))
           rstmt->is_fused = (rstmt->Op=='@');
       return L_dt;
@@ -2552,8 +2605,8 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
       if (Op!='=') {
           std::string fn = (has_generic) ? Operation : operation; 
 
-          // std::cout << "GENERIC OP " << fn << " () " << has_generic << "\n";
-          // std::cout << " " << (Template_FnAST.count(fn)>0) << "\n";
+          std::cout << "GENERIC OP " << fn << " () " << has_generic << "\n";
+          std::cout << " " << (Template_FnAST.count(fn)>0) << "\n";
 
           if (Template_FnAST.count(fn)>0) {
             bool found;
@@ -2566,15 +2619,13 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
                     Types.push_back(parent_dt);
                 }
             }
-            // std::cout << "FUSED " << is_fused << "\n";
-            // L_dt.Print();
-            // R_dt.Print();
+            std::cout << "FUSED " << is_fused << "\n";
+            L_dt.Print();
+            R_dt.Print();
 
             CallArgsTy CArgs = CallArgsTy(Types);
             CArgs.cvalues = GetSubmitedCValues();
-            std::string pre = Operation;
             Operation = GetFnVersion(parser_struct, Operation, CArgs, found, true, true);
-            // std::cout << "\n\t\033[31m" << Operation << " | " << pre << "\033[0m\n\n";
 
             if (!found) {
                 Operation = GenTemplate(parser_struct, fn, CArgs,
@@ -2593,7 +2644,9 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
                 return fn_ret_dt[Operation];
             }
           }
-          LogErrorS(Line, "Operation function " + Operation + " not found.");
+          std::cout << "Ldt " << LType << ", " << LHS->GetName() << "\n";
+          std::cout << "Rdt " << RType << "\n";
+          LogErrorS(Line, "("+parser_struct->fn()+") Operation function " + Operation + " not found.");
       }
   }
 
@@ -3294,6 +3347,7 @@ void PrototypeAST::SetOp(int ctx_offset) {
         else
             this->Name = this->Types[ctx_offset].Type +"_" + this->Name;
         BaseName = this->Name;
+        // std::cout << "\n\t\033[33mAS OP" << BaseName << "\033[0m\n\n";
     }
 }
   
@@ -3337,13 +3391,14 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
     //     std::cout << "----SET VERSION FOR " << this->Name << "\n";
     //     std::cout << "generic " << is_generic << "\n";
     // }
-    if (!IsOperator)
-        version = SetFnVersion(this->Name, CArgs, overwrite);
+
+
+    version = SetFnVersion(this->Name, CArgs, overwrite);
     if (version!=0) {
 
         this->Name += "_"+std::to_string(version);
-        std::cout << "\n\t\033[33mSet version " << this->Name << "\033[0m\n\n";
-        print_dt_vec(CArgs.dts);
+        // std::cout << "\n\t\033[33mSet version " << this->Name << "\033[0m\n\n";
+        // print_dt_vec(CArgs.dts);
     }
 
 
@@ -3639,6 +3694,7 @@ Data_Tree Nameable::GetDataTree(bool from_assignment) {
       return Data_Tree(Name);
   
 
+
   if(Depth==1) {
     if(Name=="self")
         data_type = Data_Tree(parser_struct->class_name);
@@ -3646,6 +3702,7 @@ Data_Tree Nameable::GetDataTree(bool from_assignment) {
         data_type = Data_Tree(Name);
     else if(data_typeVars[parser_struct->fn()].find(Name)!=data_typeVars[parser_struct->fn()].end()) {
         data_type = data_typeVars[parser_struct->fn()][Name];
+        // std::cout << "RETURN TYPE: " << data_type.Type << "\n";
         return data_type;
     }
     else if(fn_ret_dt.count(Name)>0||function_return_overwrite.count(Name)>0) {

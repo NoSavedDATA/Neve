@@ -2851,6 +2851,8 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
     // if (parser_struct->gpu!=0)
         Checks();
 
+    // std::cout << parser_struct->fn() << ": " << Operation << "\n";
+
     if (not ShallCodegen)
         return ConstantFP::get(*TheContext, APFloat(0.0f));
 
@@ -3081,7 +3083,8 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
 
                 // PtxModule->print(llvm::errs(), nullptr);
                 ret = callret(Operation, Args); 
-                if (is_fused)
+                // if (is_fused)
+                if (is_fused||is_store_sugar)
                     return ret;
                 break;
         }       
@@ -5336,6 +5339,8 @@ Value *Nameable::codegen(Value *scope_struct) {
     std::string type = dt.Type;
     std::string fn = parser_struct->fn();
 
+
+
     // std::cout << "\ncheck " << fn << " | " << base_fn << "\n";
     // std::cout << "has fn? "  << fn_memid_to_lastseen.count(base_fn) << "\n"; 
     // std::cout << "has val? " << map_has_val(fn_memid_to_lastseen[base_fn], (ExprAST*)this) << "\n"; 
@@ -5343,6 +5348,11 @@ Value *Nameable::codegen(Value *scope_struct) {
 
     DispatchLastSeen(fn);
 
+
+
+    // Layout comptime params workaround
+    if (is_float(Name)||is_int(Name))
+        return const_int(std::stoi(Name));
 
 
     if(Depth==1) {

@@ -126,7 +126,7 @@ inline Function *getFunctionCheck(std::string Name) {
   if (FI != FunctionProtos.end())
     return FI->second->codegen();
 
-  // bt(10);
+  bt(5);
   LogError(-1, "(getFunctionCheck) The function " + Name + " was not found.");
   return nullptr;
 }

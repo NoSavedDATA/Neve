@@ -161,7 +161,7 @@ void gen_fn(std::string fn, std::vector<std::string> &seen,
 
 llvm::Error KaleidoscopeJIT::genAST() {
 
-    std::cout << "\n\n -- codegen --" << "\n\n\n";
+    // std::cout << "\n\n -- codegen --" << "\n\n\n";
 
     warmup_generics();
     fn_map["__anon_expr"]->codegen(); // let main setup globals

@@ -189,13 +189,19 @@ void HandleGpuDef() {
   parser_struct->gpu=(CurTok==tok_kernel) ? 1 : 2;
 
   if (auto FnAST = ParseDefinition(parser_struct)) {
-    std::string fn_name = FnAST->getProto().getName();
-    if (FnAST->getProto().is_generic) {
+    auto &P = FnAST->getProto();
+    std::string fn_name = P.getName();
+    std::string base_name = P.BaseName;
+    if (P.is_generic) {
         // std::cout << "--generic of " << fn_name << "\n";
 
         // if (FnAST->getProto().IsOperator) {
-            LogBlue("PROTO IS OP " + fn_name);
-            Template_FnAST[fn_name][FnAST->getProto().CArgs] = FnAST.get();
+            std::string generic_name = (P.IsOperator)
+                ? base_name : fn_name;
+
+            // LogBlue("PROTO IS Generic " + generic_name);
+
+            Template_FnAST[generic_name][FnAST->getProto().CArgs] = FnAST.get();
             fn_called_gpu.push_back(fn_name);
             FunctionProtos[fn_name] =
               std::make_unique<PrototypeAST>(FnAST->getProto());
