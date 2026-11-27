@@ -443,6 +443,63 @@ Value *shfl_sync(Parser_Struct *parser_struct, Function *TheFunction,
     return res;
 }
 
+Value *__bf16_to_float(Parser_Struct *parser_struct,
+                       Function *TheFunction,
+                       std::string Callee, Data_Tree data_type,
+                       std::vector<Data_Tree> &args_type,
+                       Value *scope_struct,
+                       std::vector<std::unique_ptr<ExprAST>> &Args,
+                       std::vector<Value*> &ArgsV) {
+
+    Type *i32Ty = Type::getInt32Ty(*TheContext);
+    Type *f32Ty = Type::getFloatTy(*TheContext);
+
+    Value *zext = Builder->CreateZExt(ArgsV[0], i32Ty, "bf16_zext");
+    Value *shifted = Builder->CreateShl(zext, ConstantInt::get(i32Ty, 16), "f32_bits");
+
+    return Builder->CreateBitCast(shifted, f32Ty, "f32");
+}
+
+Value *__float_to_bf16(Parser_Struct *parser_struct,
+                     Function *TheFunction,
+                     std::string Callee, Data_Tree data_type,
+                     std::vector<Data_Tree> &args_type,
+                     Value *scope_struct,
+                     std::vector<std::unique_ptr<ExprAST>> &Args,
+                     std::vector<Value*> &ArgsV) {
+
+    Type *i32Ty = Type::getInt32Ty(*TheContext);
+    Type *i16Ty = Type::getInt16Ty(*TheContext);
+
+    Value *u = Builder->CreateBitCast(ArgsV[0], i32Ty, "u");
+    Value *lsb = Builder->CreateAnd(
+        Builder->CreateLShr(u, ConstantInt::get(i32Ty, 16)),
+        ConstantInt::get(i32Ty, 1));
+    Value *bias = Builder->CreateAdd(ConstantInt::get(i32Ty, 0x7FFF), lsb);
+    Value *rounded = Builder->CreateAdd(u, bias);
+    Value *shifted = Builder->CreateLShr(rounded, ConstantInt::get(i32Ty, 16));
+
+    return Builder->CreateTrunc(shifted, i16Ty, "bf16_u16");
+}
+
+
+Value *smem_copy16(Parser_Struct *parser_struct, Function *TheFunction,
+                   std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+                   Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV) {
+
+    Value *dst_smem = ArgsV[0];
+    Value *src_smem = ArgsV[1];
+
+    Type *v4i32 = FixedVectorType::get(intTy, 4); 
+    PointerType *smemPtrTy = PointerType::get(*TheContext, 3);
+
+    dst_smem = Builder->CreateAddrSpaceCast(dst_smem, smemPtrTy);
+    src_smem = Builder->CreateAddrSpaceCast(src_smem, smemPtrTy);
+
+    LoadInst *val = Builder->CreateAlignedLoad(v4i32, src_smem, Align(16));
+    return Builder->CreateAlignedStore(val, dst_smem, Align(16));
+}
+
 Value *cp_async16(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
@@ -456,17 +513,13 @@ Value *cp_async16(Parser_Struct * parser_struct, Function *TheFunction,
             PtxModule.get(),
             Intrinsic::nvvm_cp_async_cg_shared_global_16);
 
-
-    // smem_ptr = Builder->CreateAddrSpaceCast(
-    //     smem_ptr,
-    //     PointerType::get(*TheContext, 3));
-
     gmem_ptr = Builder->CreateAddrSpaceCast(
         gmem_ptr,
         PointerType::get(*TheContext, 1)); // enforce global space
 
     return Builder->CreateCall(cp, {smem_ptr, gmem_ptr});
 }
+
 
 Value *cp_commit_group(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
@@ -721,15 +774,24 @@ Value *llvmln(Parser_Struct *parser_struct, Function *TheFunction,
     if (type == "layout")
         type = args_type[0].Nested_Data[0].Type;
 
+
+    // Helper for PTX natural log on float
+    auto emitPtxLnF32 = [&](Value *val) -> Value * {
+        Function *lg2Fn = Intrinsic::getDeclaration(CurModule, Intrinsic::nvvm_lg2_approx_f);
+        Value *lg2Val = Builder->CreateCall(lg2Fn, {val}, "lg2_tmp");
+        Value *ln2 = ConstantFP::get(Type::getFloatTy(*TheContext), 0.6931471805599453f);
+        return Builder->CreateFMul(lg2Val, ln2, "ln_tmp");
+    };
+
     if (type == "float") {
-        Function *logFn = Intrinsic::getDeclaration(CurModule, Intrinsic::log, {x->getType()});
-        return Builder->CreateCall(logFn, {x}, "ln_tmp");
+        return emitPtxLnF32(x);
     }
     if (in_vec(type, int_types)) {
         Value *fx = Builder->CreateSIToFP(x, Type::getFloatTy(*TheContext), "itofp");
-        Function *logFn = Intrinsic::getDeclaration(CurModule, Intrinsic::log, {fx->getType()});
-        return Builder->CreateCall(logFn, {fx}, "ln_tmp");
+        return emitPtxLnF32(fx);
     }
+
+
 
     std::string fn = "ln_" + type;
     if (auto *F = CurModule->getFunction(fn))

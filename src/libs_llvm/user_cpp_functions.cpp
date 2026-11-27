@@ -81,7 +81,10 @@ void set_user_functions() {
 	llvm_callee["str_size"] = str_size;
 	llvm_callee["c_memcpy"] = c_memcpy;
 	llvm_callee["c_memchr"] = c_memchr;
+	llvm_callee["__bf16_to_float"] = __bf16_to_float;
+	llvm_callee["__float_to_bf16"] = __float_to_bf16;
 	llvm_callee["cp_async16"] = cp_async16;
+	llvm_callee["smem_copy16"] = smem_copy16;
 	llvm_callee["cp_commit_group"] = cp_commit_group;
 	llvm_callee["cp_wait_group"] = cp_wait_group;
 	llvm_callee["cp_wait_all"] = cp_wait_all;

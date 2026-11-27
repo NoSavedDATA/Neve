@@ -5073,7 +5073,9 @@ Value *LayoutExprAST::codegen_smem(Value *scope_struct, std::vector<Value*> &str
     bool had = false;
     Value *prev_smem = get_smem_offset(parser_struct, had);
     Value *size = DimsProd();
-    size = Builder->CreateMul(size, const_int(4));
+
+    int elem_size = data_name_to_size[dt.Nested_Data[0].Type];
+    size = Builder->CreateMul(size, const_int(elem_size));
 
     llvm::Type *smemTy = ArrayType::get(int8Ty, 0);
     Value *base_smem = get_smem();

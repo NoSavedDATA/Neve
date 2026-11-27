@@ -85,7 +85,9 @@ uint16_t data_type_count=113;
 
 
 std::unordered_map<std::string, int> gpu_ffi = {{"shfl_sync", 1},
-        {"cp_async16", 1}, {"cp_wait_group", 1}, {"cp_commit_group", 1},
+        {"cp_async16", 1}, {"__float_to_bf16",1},
+        {"smem_copy16", 1}, {"__bf16_to_float",1},
+        {"cp_wait_group", 1}, {"cp_commit_group", 1},
         {"ldmatrix_x4", 1}, {"ldmatrix_x2", 1}, {"mma_16x8x16", 1},
         {"printff", 1}, {"ldmatrix_x2T", 1}};
 

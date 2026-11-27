@@ -449,6 +449,14 @@ void build_dicts() {
   Function_Required_Arg_Count["llvmexp"] = 1;
 
 
+  // ln
+  function_return_overwrite["llvmln"] = max_ret_dt;
+  Function_Arg_DataTypes["llvmln"]["0"] = Data_Tree("Scope_Struct");
+  Function_Arg_DataTypes["llvmln"]["1"] = Data_Tree("any");
+  fn_argnames["llvmln"] = {"0", "1"};
+  Function_Required_Arg_Count["llvmln"] = 1;
+
+
   // c_open
   fn_ret_dt["c_open"] = Data_Tree("int");
   Function_Arg_DataTypes["c_open"]["0"] = Data_Tree("Scope_Struct");
@@ -575,6 +583,27 @@ void build_dicts() {
   Function_Required_Arg_Count["shfl_sync"] = 2;
 
 
+
+
+  // __float_to_bf16
+  fn_ret_dt["__float_to_bf16"] = Data_Tree("bf16");
+  Function_Arg_DataTypes["__float_to_bf16"]["0"] = Data_Tree("float");
+  fn_argnames["__float_to_bf16"] = {"0"};
+  Function_Required_Arg_Count["__float_to_bf16"] = 1;
+
+  // __bf16_to_float
+  fn_ret_dt["__bf16_to_float"] = Data_Tree("float");
+  Function_Arg_DataTypes["__bf16_to_float"]["0"] = Data_Tree("bf16");
+  fn_argnames["__bf16_to_float"] = {"0"};
+  Function_Required_Arg_Count["__bf16_to_float"] = 1;
+
+
+  // smem_copy16
+  fn_ret_dt["smem_copy16"] = Data_Tree("void");
+  Function_Arg_DataTypes["smem_copy16"]["0"] = Data_Tree("any");
+  Function_Arg_DataTypes["smem_copy16"]["1"] = Data_Tree("any");
+  fn_argnames["smem_copy16"] = {"0", "1"};
+  Function_Required_Arg_Count["smem_copy16"] = 2;
 
   // cp_async16
   fn_ret_dt["cp_async16"] = Data_Tree("void");

@@ -306,7 +306,8 @@ void AddFnVersion(std::string fn, CallArgsTy CArgs, int idx) {
     FnVersion[fn].push_back(CArgs);
 }
 
-bool MatchLayouts(Data_Tree &lhs, Data_Tree &rhs, bool accept_layout) {
+bool MatchLayouts(Data_Tree &lhs, Data_Tree &rhs,
+                  bool accept_layout) {
     if (lhs.Type!="layout")
         return true;
     if (!accept_layout&&lhs.Type=="layout")
@@ -314,6 +315,8 @@ bool MatchLayouts(Data_Tree &lhs, Data_Tree &rhs, bool accept_layout) {
     if (lhs.HasSmem()!=rhs.HasSmem())
         return false;
     if (lhs.Nested_Data.size()!=rhs.Nested_Data.size())
+        return false;
+    if (lhs.Nested_Data[0].Type!=rhs.Nested_Data[0].Type)
         return false;
     return true;
 }
@@ -3711,7 +3714,7 @@ Data_Tree Nameable::GetDataTree(bool from_assignment) {
     }
     else if (in_vec(Name, int_fn_values))
         data_type = Data_Tree("int");
-    else if (Name=="exp")
+    else if (Name=="exp"||Name=="ln")
         data_type = Data_Tree("any");
     else if (IsPositionalArg(parser_struct, Name)) {
         data_type = Data_Tree("any");

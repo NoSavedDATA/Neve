@@ -215,6 +215,8 @@ struct ArgsEqual {
                 return false;
             if(a.dts[i].is_view!=b.dts[i].is_view)
                 return false;
+            if(a.dts[i].HasSmem()!=b.dts[i].HasSmem())
+                return false;
         }
 
         if (!a.has)
