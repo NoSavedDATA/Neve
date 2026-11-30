@@ -3633,7 +3633,7 @@ Data_Tree NameableCall::GetDataTree(bool from_assignment) {
 
   if(is_tile) {
     Data_Tree dt = this->Inner->GetDataTree();
-    return this->Inner->GetDataTree();
+    return dt;
   }
 
   if(is_first_citizen) {
