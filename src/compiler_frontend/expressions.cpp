@@ -1746,6 +1746,27 @@ NestedVariableExprAST::NestedVariableExprAST(std::unique_ptr<NameableExprAST> In
   this->data_type = data_type;
 }
  
+
+Data_Tree UnkVarExprAST::GetLayoutDT(Data_Tree dt, ExprAST *init) {
+    if (dt.Type!="layout")
+        return dt;
+
+    if (auto *stmt = dynamic_cast<NameableIdx*>(init)) {
+        Data_Tree new_dt = Data_Tree("layout");
+        new_dt.Nested_Data.push_back(dt.Nested_Data.front());
+        dt.Nested_Data.erase(dt.Nested_Data.begin());
+        for (int i=0; i<stmt->Idx->Idxs.size(); ++i)
+            dt.Nested_Data.erase(dt.Nested_Data.begin());
+        while(dt.Nested_Data.size()>0) {
+            new_dt.Nested_Data.push_back(dt.Nested_Data.front());
+            dt.Nested_Data.erase(dt.Nested_Data.begin());
+        }
+        return new_dt;
+    }
+
+    return dt;
+}
+
 void UnkVarExprAST::Checks() {
   for (unsigned i = 0, e = this->VarNames.size(); i != e; ++i) {
     const std::string &VarName = this->VarNames[i].first; 
@@ -1757,9 +1778,9 @@ void UnkVarExprAST::Checks() {
         LogBlue("Failed to receive message from " + Init->GetName() + ". Is it a channel?");
       dt = dt.Nested_Data[0];
     }
+
+    dt = GetLayoutDT(dt, Init);
     data_typeVars[parser_struct->fn()][VarName] = dt;
-
-
   }
 
 
@@ -3628,7 +3649,6 @@ NameableLLVMIRCall::NameableLLVMIRCall(Parser_Struct *parser_struct, std::unique
 
 Data_Tree NameableCall::GetDataTree(bool from_assignment) {
    Checks();
-
 
 
   if(is_tile) {

@@ -399,6 +399,10 @@ class UnkVarExprAST : public VarExprAST {
   void Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut=false) override;
   void TraversePost(const std::function<void(ExprAST*)>& fn) override;
   void Checks() override;
+  Data_Tree GetLayoutDT(Data_Tree dt, ExprAST*);
+  void LayoutStride(Value *scope_struct,
+            std::string varname, ExprAST* expr,
+            Data_Tree dt);
 };
   
   
@@ -819,6 +823,7 @@ class NameableIdx : public Nameable {
   int GetIsOwned() override;
   bool GetIsView() override;
   void Checks() override;
+  std::vector<Value *> GetLayoutStrides(Value *ctx);
 };
 
 

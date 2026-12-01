@@ -55,6 +55,8 @@ std::map<int, std::string> token_to_string = {
   { tok_lutlo, "lut_lo" },
   { tok_luthi, "lut_hi" },
 
+  { tok_layout, "tok layout" },
+
   { tok_new, "tok new" },
   { tok_own, "tok own" },
   { tok_owned, "tok owned" },

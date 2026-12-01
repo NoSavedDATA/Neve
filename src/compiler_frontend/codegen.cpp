@@ -404,7 +404,7 @@ Value *CalcArrayIdx(Value *scope_struct, Value *vec, std::unique_ptr<ExprAST> &i
     return idx->codegen(scope_struct);
 }
 
-Value *Idx_Calc_Codegen(Parser_Struct *parser_struct, int Line, std::string name, std::string type, Value *vec, std::unique_ptr<IndexExprAST> &idxs, Data_Tree dt, Value *scope_struct) {
+Value *Idx_Calc_Codegen(Parser_Struct *parser_struct, int Line, std::string name, std::string type, Value *vec, std::unique_ptr<IndexExprAST> &idxs, Data_Tree dt, Value *scope_struct, bool is_bracket=false) {
   auto &indices = idxs->Idxs;
   if (type=="layout") {
 
@@ -413,12 +413,25 @@ Value *Idx_Calc_Codegen(Parser_Struct *parser_struct, int Line, std::string name
     std::vector<Value *> strides = layout_strides[parser_struct->fn()][name];
     
     Value *offset = const_int(0);
-    int j=1;
-    for (int i=indices.size()-1; i>=0; --i) {
-        Value *stride = strides[strides.size() - j++];
-        Value *idx = indices[i].start->codegen(scope_struct);
-        offset = Builder->CreateAdd(offset, Builder->CreateMul(stride, idx));
+
+    if (is_bracket) {
+        int j=0;
+        for (int i=0; i<indices.size(); ++i) {
+            Value *stride = strides[j++];
+            Value *idx = indices[i].start->codegen(scope_struct);
+            offset = Builder->CreateAdd(offset,
+                            Builder->CreateMul(stride, idx));
+        }
+    } else {
+        int j=1;
+        for (int i=indices.size()-1; i>=0; --i) {
+            Value *stride = strides[strides.size() - j++];
+            Value *idx = indices[i].start->codegen(scope_struct);
+            offset = Builder->CreateAdd(offset,
+                            Builder->CreateMul(stride, idx));
+        }
     }
+
     return offset;
   }
   auto &first = indices[0].start; 
@@ -890,6 +903,35 @@ void MakeWriteBarrier(Parser_Struct *parser_struct, Function *TheFunction, Value
 }
 
 
+void UnkVarExprAST::LayoutStride(Value *scope_struct,
+            std::string varname, ExprAST* expr,
+            Data_Tree dt) {
+    if (dt.Type!="layout")
+        return;
+
+    std::vector<Value *> strides;
+    if (auto *stmt = dynamic_cast<LayoutExprAST*>(expr))
+        strides = stmt->GetStrides(scope_struct);
+    else if (auto *stmt = dynamic_cast<NameableIdx*>(expr)) {
+        strides = stmt->GetLayoutStrides(scope_struct);
+        // LogBlue("idx");
+        // dt.Print();
+        // std::exit(0);
+    }
+    else if (auto *stmt = dynamic_cast<Nameable*>(expr)) {
+        if (stmt->Depth==1)
+            strides = layout_strides[parser_struct->fn()][stmt->Name];
+        else
+            LogErrorC(Line, "Unimplemented attribute layout alias");
+    }
+    else {
+        LogBlue("Layout load");
+        std::exit(0);
+    }
+    layout_strides[parser_struct->fn()][varname] = strides;
+}
+
+
 Value *UnkVarExprAST::codegen(Value *scope_struct) {
     Checks();
   if (not ShallCodegen)
@@ -916,6 +958,7 @@ Value *UnkVarExprAST::codegen(Value *scope_struct) {
       
     Data_Tree init_dt = data_typeVars[parser_struct->fn()][VarName]; 
     Type = init_dt.Type;
+    bool is_layout = Type=="layout";
 
 
     if(Init->GetIsMsg()) {
@@ -924,11 +967,8 @@ Value *UnkVarExprAST::codegen(Value *scope_struct) {
     }
 
 
-    bool is_layout = Type=="layout";
-    if (is_layout) {
-        auto *layout_stmt = dynamic_cast<LayoutExprAST*>(Init);
-        layout_strides[parser_struct->fn()][VarName] = layout_stmt->GetStrides(scope_struct);
-    }
+    LayoutStride(scope_struct, VarName, Init, init_dt);
+
 
     if((in_vec(Type, primary_data_tokens)||is_layout)&&!(is_self||is_attr)) { 
       StoreVal(TheFunction, parser_struct->fn(), VarName, initial_value, init_dt);
@@ -5027,7 +5067,11 @@ std::vector<Value *> LayoutExprAST::GetStrides(Value *ctx) {
     Value *acc = const_int(1), *cur_val;
     bool from_dynamic=false;
 
+        
+
+
     for (int i=CArgs.size()-1; i>=0; --i) {
+
         auto &carg = CArgs[i];
         std::string type = carg->dt.Type; 
         std::string str = carg->name; 
@@ -5038,7 +5082,6 @@ std::vector<Value *> LayoutExprAST::GetStrides(Value *ctx) {
 
         if (type=="int")
             cur_val = const_int(std::stoi(str));
-
         else if (type=="str") {
             if (parser_struct->cvalues.ints.count(str)==0)
                 LogErrorC(Line, "Compile time value \"" + str + "\" not found in layout expr");
@@ -5063,6 +5106,7 @@ std::vector<Value *> LayoutExprAST::GetStrides(Value *ctx) {
         else
             acc = Builder->CreateMul(acc, cur_val);
     }
+
     return std::move(Strides);
 }
 
@@ -5445,7 +5489,30 @@ std::optional<Value*> Nameable::GetCtaken() {
 
 
 
+std::vector<Value *> NameableIdx::GetLayoutStrides(Value *ctx) {
+    std::string scope, name;
+    if (Depth==1) {
+        scope = parser_struct->fn();
+        name = Inner->Name;
+    } else {
+        LogErrorC(Line, "Unimplemented attribute layout index attribution");
+    }
+    auto strides = layout_strides[scope][name];
+    // std::cout << "strides len: " << strides.size() << "\n";
+    for (int i=Idx->Idxs.size(); i>0; --i)
+        strides.erase(strides.begin());
 
+    // p2t("NEW STRIDE");
+    // for (auto &stride : strides) {
+    //     call("print_int", {stride});
+    // }
+
+    // std::cout << "strides len: " << strides.size() << "\n";
+    // std::cout << "scope: " << scope << "\n";
+    // std::cout << "name: " << name << "\n";
+    // std::exit(0);
+    return strides;
+}
 
 
 
@@ -5475,7 +5542,7 @@ Value *NameableIdx::codegen(Value *scope_struct) {
 
 
     Value *loaded_var = Inner->codegen(scope_struct);
-    Value *idx = Idx_Calc_Codegen(parser_struct, Line, Inner->GetName(), compound_type, loaded_var, Idx, inner_dt, scope_struct);
+    Value *idx = Idx_Calc_Codegen(parser_struct, Line, Inner->GetName(), compound_type, loaded_var, Idx, inner_dt, scope_struct, IsBracket);
 
     if (inner_dt.is_array) {
         llvm::Type *Ty = get_type_from_data(parser_struct, Data_Tree(inner_dt.Type));
@@ -5893,13 +5960,12 @@ Value *NameableCall::codegen_tile(Value *scope_struct) {
     std::vector<DimSlice> &tiles = idx_stmt->Idx->Idxs;
     Value *offset = const_int(0);
     for (int i=0; i<args_size; ++i) {
-        Value *stride = (!is_bracket) ? strides[i] : nullptr;
         Value *tile = tiles[i].start->codegen(scope_struct);
         Value *idx = Args[i]->codegen(scope_struct);
 
         Value *product = Builder->CreateMul(tile,idx);
         if (!is_bracket)
-            product = Builder->CreateMul(stride, product);
+            product = Builder->CreateMul(strides[i], product);
 
         offset = Builder->CreateAdd(offset, product);
     }
