@@ -9,6 +9,7 @@
 
 struct Data_Tree {
     std::vector<Data_Tree> Nested_Data;
+    std::vector<std::string> Tiles;
     std::string Type="";
     bool empty=true, is_array=false, is_buffer=false, retry=false,
          is_generic=false, is_smem=false, is_borrow=false, is_view=false;
@@ -30,6 +31,8 @@ struct Data_Tree {
     bool IsPrimary() const;
     bool IsFromArena() const;
     bool IsTraversable() const;
+    void PrintTile() const;
+    std::vector<std::string> GetTile() const;
     bool IsInteger() const;
     bool HasSmem() const;
     bool IsBuffered() const;

@@ -3103,13 +3103,20 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                     }
                 }
 
+                // std::cout << "sending " << Args.size() << "\n";
 
                 for (auto &[name, _, dt] : DynamicArgs) {
-                    std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
-                            name, 1);
-                    nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
-                    Args.push_back(nameable->codegen(scope_struct));
+                    if (is_float(name)||is_int(name))
+                        Args.push_back(const_int(std::stoi(name)));
+                    else {
+                        std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
+                                name, 1);
+                        nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
+                        Args.push_back(nameable->codegen(scope_struct));
+                    }
                 }
+
+                // std::cout << "sending " << Args.size() << "\n";
 
                 parser_struct->dyn_args.clear();
 
@@ -3119,6 +3126,28 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
 
                 if (parser_struct->gpu>0) {
                     Args.push_back(get_smem_offset(parser_struct));
+                }
+
+                auto &P = FunctionProtos[Operation];
+                if (P->Args.size()!=Args.size()-1||
+                        begins_with(Operation, "layout_set")) {
+                    LogErrorC(Line, "Unmatched args for " + Operation);
+
+
+                    std::cout << "required: " << "\n";
+                    for(auto &arg : P->Args) {
+                        std::cout << " " << arg << "\n"; 
+                    }
+                    // std::cout << "sent: " << "\n";
+                    // for(auto &arg : Args) {
+                    //     std::cout << " " << arg->GetName() << "\n"; 
+                    // }
+                    std::cout << Args.size() << " / " << P->Args.size() << "\n"; 
+                    print_dt_vec(P->CArgs.dts);
+                    std::cout << "dyn args: " << DynamicArgs.size() << "\n";
+                    std::cout << "is gpu " << (parser_struct->gpu>0) << "\n";
+
+                    std::exit(0);
                 }
 
                 // PtxModule->print(llvm::errs(), nullptr);
@@ -6187,18 +6216,23 @@ Value *NameableCall::codegen_reserve(Value *scope_struct) {
 
 void NameableCall::Codegen_Dynamic_Args(Value *scope_struct, std::vector<Value *> &ArgsV) {
   std::vector<std::string> dyn_sent;
-  for (auto &[name, _, dt] : DynamicArgs) {
-      if (in_vec(name, dyn_sent))
-          continue;
+  if(begins_with(Callee, "layout_exp"))
+      std::cout << "--- " << "\n";
+  for (auto &[name, param, dt] : DynamicArgs) {
+      if(begins_with(Callee, "layout_exp"))
+          std::cout << "dyn arg: " << name << " | " << param << "\n"; 
       // std::cout << "dyn arg: " << Callee << " | " << name << "\n";
+      // if (in_vec(name, dyn_sent))
+      //     continue;
 
-      if (is_float(name))
+      if (is_float(name)||is_int(name))
           ArgsV.push_back(const_int(std::stoi(name)));
       else if (name=="") {
 
           LogErrorS(Line, "Unmatched layout parameter nested type.");
       } else {
           dyn_sent.push_back(name);
+          // std::cout << "as nameable " << "\n";
           std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
                 name, 1);
           nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
@@ -6408,11 +6442,8 @@ Value *NameableCall::codegen(Value *scope_struct) {
 
   Codegen_Dynamic_Args(scope_struct,ArgsV);
 
-
-
-  if (parser_struct->gpu>0) {
+  if (parser_struct->gpu>0)
       ArgsV.push_back(get_smem_offset(parser_struct));
-  }
 
 
   if (Callee=="array_clear")
@@ -6423,8 +6454,30 @@ Value *NameableCall::codegen(Value *scope_struct) {
                 Inner->GetIsView(),false);
     }
   }
-  
-  // std::cout << "call: " << Callee << "\n";
+
+
+    // if (FunctionProtos.count(Callee)>0) {
+    // auto &P = FunctionProtos[Callee];
+    // if (begins_with(Callee, "layout_exp")) {
+    //     LogErrorC(Line, "Unmatched args for " + Callee);
+    //
+    //
+    //     std::cout << "required: " << "\n";
+    //     for(auto &arg : P->Args) {
+    //         std::cout << " " << arg << "\n"; 
+    //     }
+    //     // std::cout << "sent: " << "\n";
+    //     // for(auto &arg : Args) {
+    //     //     std::cout << " " << arg->GetName() << "\n"; 
+    //     // }
+    //     std::cout << ArgsV.size() << " / " << P->Args.size() << "\n"; 
+    //     print_dt_vec(P->CArgs.dts);
+    //     std::cout << "dyn args: " << DynamicArgs.size() << "\n";
+    //     std::cout << "is gpu " << (parser_struct->gpu>0) << "\n";
+    //
+    //     std::exit(0);
+    // }
+    // }
 
 
   Value *ret;

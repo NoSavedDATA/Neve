@@ -336,6 +336,8 @@ void print_dt_vec(std::vector<Data_Tree> dts) {
     std::cout << ")\n";
 }
 
+
+
 std::string Data_Tree::toString() const {
     std::string str = Type; 
     if (Nested_Data.size()>0) {
@@ -351,6 +353,25 @@ std::string Data_Tree::toString() const {
 
     }
     return str;
+}
+
+std::vector<std::string> Data_Tree::GetTile() const {
+    if (Type!="layout") return {};
+    if (Tiles.size()>0)
+        return Tiles;
+
+    std::vector<std::string> tiles;
+    for(auto & dt: FilterLayoutDims())
+        tiles.push_back(dt.Type);
+    return tiles;
+}
+
+void Data_Tree::PrintTile() const {
+    auto tiles = GetTile();
+    std::cout << "[";
+    for(auto &tile : tiles)
+        std::cout << tile << ", ";
+    std::cout << "]\n";
 }
 
 

@@ -803,6 +803,7 @@ class NameableCall : public Nameable, public OwnedHolder, public ArgsBasedExpr {
   int GetIsOwned() override;
   std::vector<int> GetMemId() override;
   bool GetIsView() override;
+  std::string GetName() override;
   void Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut=false) override;
   void TraversePost(const std::function<void(ExprAST*)>& fn) override;
 };
@@ -821,6 +822,7 @@ class NameableIdx : public Nameable {
   void Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut=false) override;
   void TraversePost(const std::function<void(ExprAST*)>& fn) override;
   int GetIsOwned() override;
+  std::string GetName() override;
   bool GetIsView() override;
   void Checks() override;
   std::vector<Value *> GetLayoutStrides(Value *ctx);

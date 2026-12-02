@@ -229,6 +229,13 @@ std::string ExprAST::GetPreDot() {
 std::string ExprAST::GetName() {
   return Name;
 }
+std::string NameableIdx::GetName() {
+  return Inner->GetName();
+}
+std::string NameableCall::GetName() {
+  return Inner->GetName();
+}
+
 void ExprAST::SetName(std::string Name) {
   this->Name=Name;
 }
@@ -386,57 +393,78 @@ bool CompareDTs(CallArgsTy cargs, CallArgsTy rcargs, bool accept_layout=true, bo
 }
 
 
+bool HandleGenericType(Parser_Struct *parser_struct,
+        Data_Tree &dt, Data_Tree &templ_dt,
+        std::unordered_map<std::string,Data_Tree> &generics_map,
+        CallArgsTy &templ,
+        FnCompiledValues &cvalues) {
+    if (!templ_dt.is_generic)
+        return false;
+
+    std::string templ_type = templ_dt.Type;
+
+    if (generics_map.count(templ_type)>0) {
+        generics_map[templ_type].Print();
+        if (dt.Compare(generics_map[templ_type])>0) {
+            LogErrorS(-1, "Assigned 2 different values for a single generic type.");
+            return true;
+        }
+    }
+    templ_dt = GenericUnmangleType(dt, templ_dt);
+    generics_map[templ_type] = templ_dt;
+    return true;
+}
+
+
+
+bool HandleLayoutGeneric(Parser_Struct *parser_struct,
+        Data_Tree &dt, Data_Tree &templ_dt,
+        CallArgsTy &templ,
+        FnCompiledValues &cvalues) {
+    // Handles a nested value from a layout
+    if (templ_dt.is_generic)
+        return false;
+
+    std::string templ_type = templ_dt.Type;
+
+    if (!(templ_type!="layout"&&\
+               !in_vec(templ_type, data_tokens) && !in_vec(templ_type, compound_tokens)&&\
+               ClassSize.count(templ_type)==0))
+        return false;
+
+    // runtime (not comptime)
+    if (parser_struct->cvalues.dts.count(dt.Type)==0) {
+        if(templ.dyn_args_dict.count(templ_type)>0)
+            return true;
+        templ.dyn_args_dict[templ_type] = 1;
+        templ.dyn_args.push_back(
+                                {dt.Type, templ_type,
+                                data_typeVars[parser_struct->fn()][dt.Type]}
+                            );
+        return true;
+    } else
+        std::cout << "SKIP " << dt.Type << "=" << templ_type << "\n";
+
+    // comptime
+    std::string type = parser_struct->cvalues.dts[dt.Type].Type;
+    if (type=="int")
+        cvalues.AddInt(templ_type, parser_struct->cvalues.ints[dt.Type]);
+    return true;
+}
+
+
 void AssignGenericTree(Parser_Struct *parser_struct,
         Data_Tree &dt, Data_Tree &templ_dt,
         std::unordered_map<std::string,Data_Tree> &generics_map,
         CallArgsTy &templ,
         FnCompiledValues &cvalues) {
 
-
-    // std::cout << "\n\ntree in layout" << "\n";
-    // dt.Print();
-    // templ_dt.Print();
-    // std::cout << "generic? " << templ_dt.is_generic << "\n";
-
-    // if (templ_dt.Type=="any") {
-    //     dt = Data_Tree("any");
-    //     return;
-    // }
-
-    std::string templ_type = templ_dt.Type;
-    if (templ_dt.is_generic) {
-        if (generics_map.count(templ_type)>0) {
-            generics_map[templ_type].Print();
-            if (dt.Compare(generics_map[templ_type])>0) {
-                LogErrorS(-1, "Assigned 2 different values for a single generic type.");
-                return;
-            }
-        }
-        templ_dt = GenericUnmangleType(dt, templ_dt);
-        generics_map[templ_type] = templ_dt;
+    if (HandleGenericType(parser_struct, dt, templ_dt,
+                      generics_map, templ, cvalues))
         return;
-    }
-    else if (templ_type!="layout"&&\
-               !in_vec(templ_type, data_tokens) && !in_vec(templ_type, compound_tokens)&&\
-               ClassSize.count(templ_type)==0) {
-        // like a layout nested data
 
-        // is dynamic
-        if (parser_struct->cvalues.dts.count(dt.Type)==0) {
-            if(templ.dyn_args_dict.count(templ_type)>0)
-                return;
-            templ.dyn_args_dict[templ_type] = 1;
-            templ.dyn_args.push_back(
-                                    {dt.Type, templ_type,
-                                    data_typeVars[parser_struct->fn()][dt.Type]}
-                                );
-            return;
-        } else
-            std::cout << "SKIP " << dt.Type << "=" << templ_type << "\n";
-        std::string type = parser_struct->cvalues.dts[dt.Type].Type;
-        if (type=="int")
-            cvalues.AddInt(templ_type, parser_struct->cvalues.ints[dt.Type]);
-    }
+    if(HandleLayoutGeneric(parser_struct, dt, templ_dt, templ, cvalues))
+        return;
 
     for (int i=0; i<templ_dt.Nested_Data.size(); ++i) {
         if (templ_dt.Nested_Data[i].Type=="smem")
@@ -463,48 +491,44 @@ void DeriveTypedGeneric(Data_Tree templ_dt, Data_Tree &ret_dt,
     }
 }
 
-void AssignGenericTypes(Parser_Struct *parser_struct, CallArgsTy &cargs, CallArgsTy &templ,
-                              FnCompiledValues &cvalues) {
+void AssignGenericTypes(Parser_Struct *parser_struct,
+                CallArgsTy &cargs, CallArgsTy &templ,
+                FnCompiledValues &cvalues) {
     std::unordered_map<std::string,Data_Tree> generics_map;
 
+    // args generic
     for (int i=0; i<templ.dts.size(); ++i)
         AssignGenericTree(parser_struct, cargs.dts[i], templ.dts[i], generics_map, templ, cvalues);
 
+    // check tile sizes
+    // for (int i=0; i<cargs.args.size(); ++i) {
+    //     std::cout << "arg: " << cargs.args[i] << "\n"; 
+    // }
+    // print_dt_vec(cargs.dts);
+    // print_dt_vec(templ.dts);
+    
+    // return type generic
     if (templ.template_ret.HasGeneric()) {
         Data_Tree ret_dt = Data_Tree("");
         DeriveTypedGeneric(templ.template_ret, ret_dt, generics_map);
         templ.template_ret = ret_dt;
     }
-
-    // for (auto &[name, dt] : generics_map) {
-    //     std::cout << name << "\n";
-    // }
 }
 
 
 std::vector<std::tuple<std::string,std::string,Data_Tree>> GetDynamicArgs(
                 Parser_Struct *parser_struct, int Line,
                 std::string fn,
-                CallArgsTy CArgs, bool &found, bool must_find=true) {
-    FunctionAST *fn_ast=nullptr; 
+                CallArgsTy CArgs,
+                bool &found, bool must_find=true) {
     int count=0;
     for (auto &tpair : Template_FnAST[fn]) {
-        CallArgsTy t_templ = tpair.first;
-        CallArgsTy templ = t_templ;
-
+        CallArgsTy templ = tpair.first;
         if (!CompareDTs(CArgs.dts, templ.dts, true, false))
             continue;
 
-        // std::cout << "----\n " << fn << "\n";
-        // std::cout << "assign " << count << "/" << Template_FnAST[fn].size() << "\n";
-        // print_dt_vec(CArgs.dts);
-        // std::cout << "to " << "\n";
-        // print_dt_vec(templ.dts);
-
-        fn_ast = tpair.second;
         FnCompiledValues cvalues;
         AssignGenericTypes(parser_struct, CArgs, templ, cvalues);
-
         return templ.dyn_args;
     }
 
@@ -524,6 +548,91 @@ std::vector<std::tuple<std::string,std::string,Data_Tree>> GetDynamicArgs(
     print_dt_vec(CArgs.dts);
     LogErrorS(Line, "Could not match arguments for "+fn);
 }
+
+
+
+void GetExprLayoutTiles(
+        std::string fn,
+        Data_Tree dt,
+        Data_Tree param_dt,
+        std::vector<std::tuple<std::string,std::string,Data_Tree>> &dyn_args, 
+        std::vector<std::string> &issued_tiles
+    ) {
+    if (dt.Type!="layout") return;
+
+    std::vector<std::string> tiles = dt.GetTile();
+
+    if (begins_with(fn, "layout_exp")) {
+        std::cout << "layout exp " << "\n";
+        dt.Print();
+        param_dt.Print();
+        dt.PrintTile();
+    }
+
+    int c=0,i=0;
+    for(auto &inner_dt : dt.Nested_Data) {
+        if (i>=tiles.size()) return;
+        if (c++==0) continue;
+        std::string arg = inner_dt.Type;
+        if (arg=="smem") continue;
+
+
+        std::string param = param_dt.Nested_Data[c-1].Type;
+        std::string param_tile = param+"_tile";
+        std::string tile = tiles[i++];
+        if (in_vec(param_tile, issued_tiles))
+            continue;
+        issued_tiles.push_back(param_tile);
+        // std::cout << "arg " << arg << "\n";
+        // std::cout << "param " << param << "\n";
+        // std::cout << "tile " << tile << "\n";
+        
+        dyn_args.push_back({tile, param+"_tile", Data_Tree("int")});
+    }
+}
+
+void GetLayoutTiles(
+        std::string fn,
+        Data_Tree L_dt, Data_Tree R_dt,
+        CallArgsTy CArgs,
+        std::vector<std::tuple<std::string,std::string,Data_Tree>> &dyn_args
+    ) {
+    for (auto &tpair : Template_FnAST[fn]) {
+        CallArgsTy templ = tpair.first;
+        if (!CompareDTs(CArgs.dts, templ.dts, true, false))
+            continue;
+        std::vector<std::string> issued_tiles;
+        GetExprLayoutTiles(fn, L_dt, templ.dts[0], dyn_args, issued_tiles);
+        GetExprLayoutTiles(fn, R_dt, templ.dts[1], dyn_args, issued_tiles);
+        return;
+    }
+    if (begins_with(fn, "layout"))
+        LogErrorC(-1, "Cannot get layout for " + fn);
+}
+
+void GetLayoutTiles(
+        std::string fn,
+        std::vector<Data_Tree> Types,
+        CallArgsTy CArgs,
+        std::vector<std::tuple<std::string,std::string,Data_Tree>> &dyn_args
+    ) {
+
+    for (auto &tpair : Template_FnAST[fn]) {
+        CallArgsTy templ = tpair.first;
+        if (!CompareDTs(CArgs.dts, templ.dts, true, false))
+            continue;
+
+        std::cout << "Layout tiles of " << fn << "\n";
+        std::vector<std::string> issued_tiles;
+        for (int i=0; i<Types.size(); i++)
+            GetExprLayoutTiles(fn, Types[i], templ.dts[i], dyn_args, issued_tiles);
+        return;
+    }
+    if (begins_with(fn, "layout"))
+        LogErrorC(-1, "Cannot get layout for " + fn);
+}
+
+
 
 
 std::string GetFnVersion(Parser_Struct *parser_struct, std::string fn, CallArgsTy CArgs, bool &found, bool accept_layout, bool match_owned) {
@@ -1284,16 +1393,24 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
         // }
     }
 
-    for(auto &dyn_arg : layout_dyn_args) {
-        data_typeVars[this->Name][dyn_arg] = Data_Tree("int");
-        this->Args.push_back(dyn_arg);
-        this->Types.push_back(Data_Tree("int"));
-    }
+    // for(auto &dyn_arg : layout_dyn_args) {
+    //     data_typeVars[this->Name][dyn_arg] = Data_Tree("int");
+    //     this->Args.push_back(dyn_arg);
+    //     this->Types.push_back(Data_Tree("int"));
+    // }
+    // for(auto &dyn_arg : layout_dyn_args) {
+    //     std::string tile = dyn_arg+"_tile";
+    //     data_typeVars[this->Name][tile] = Data_Tree("int");
+    //     this->Args.push_back(tile);
+    //     this->Types.push_back(Data_Tree("int"));
+    // }
 
 
+    // LogBlue("generic: " + this->Name);
     for (auto &[_, name, dt] : CArgs.dyn_args) {
         if (in_vec(name, layout_dyn_args))
             continue;
+        // LogBlue("ADD LAYOUT ARG " + name);
         this->Args.push_back(name);
         this->Types.push_back(dt);
         data_typeVars[this->Name][name] = dt;
@@ -2608,6 +2725,7 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
 
             CallArgsTy CArgs = CallArgsTy(Types);
             CArgs.cvalues = GetSubmitedCValues();
+            CArgs.args = {LHS->GetName(), RHS->GetName()};
             Operation = GetFnVersion(parser_struct, Operation, CArgs, found, true, true);
 
             if (!found) {
@@ -2615,7 +2733,10 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
                         found, !has_generic);
             }
 
-            DynamicArgs = GetDynamicArgs(parser_struct, Line, fn, CArgs, found);
+            DynamicArgs = GetDynamicArgs(parser_struct, Line, fn,
+                            CArgs, found);
+            GetLayoutTiles(fn, L_dt, R_dt, CArgs, DynamicArgs);
+
 
             FunctionChecks(Operation);
 
@@ -2649,6 +2770,7 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
 
             CallArgsTy CArgs = CallArgsTy(Types);
             CArgs.cvalues = GetSubmitedCValues();
+            CArgs.args = {LHS->GetName(), RHS->GetName()};
             Operation = GetFnVersion(parser_struct, Operation, CArgs, found, true, true);
 
             if (!found) {
@@ -2656,7 +2778,10 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
                         found, !has_generic);
             }
 
-            DynamicArgs = GetDynamicArgs(parser_struct, Line, fn, CArgs, found);
+            DynamicArgs = GetDynamicArgs(parser_struct, Line, 
+                                        fn, CArgs, found);
+            GetLayoutTiles(fn, L_dt, R_dt, CArgs, DynamicArgs);
+
             FunctionChecks(Operation);
 
 
@@ -3411,19 +3536,11 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
 
 
 
-    // if (begins_with(this->Name, "layout")) {
-    //     std::cout << "----SET VERSION FOR " << this->Name << "\n";
-    //     std::cout << "generic " << is_generic << "\n";
-    // }
 
 
     version = SetFnVersion(this->Name, CArgs, overwrite);
-    if (version!=0) {
-
+    if (version!=0)
         this->Name += "_"+std::to_string(version);
-        // std::cout << "\n\t\033[33mSet version " << this->Name << "\033[0m\n\n";
-        // print_dt_vec(CArgs.dts);
-    }
 
 
     std::vector<std::string> arg_names, layout_dyn_args;
@@ -3465,6 +3582,14 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
         this->Args.push_back(dyn_arg);
         this->Types.push_back(Data_Tree("int"));
     }
+    for(auto &dyn_arg : layout_dyn_args) {
+        std::string tile = dyn_arg+"_tile";
+        // LogBlue("REQUIRE TILE " + this->Name + "|" + tile);
+        data_typeVars[this->Name][tile] = Data_Tree("int");
+        this->Args.push_back(tile);
+        this->Types.push_back(Data_Tree("int"));
+    }
+
 
 
     parser_struct->memid_arg_offset=(this->Name=="__anon_expr")
@@ -3653,6 +3778,16 @@ Data_Tree NameableCall::GetDataTree(bool from_assignment) {
 
   if(is_tile) {
     Data_Tree dt = this->Inner->GetDataTree();
+    if (auto *stmt = dynamic_cast<NameableIdx*>(this->Inner.get())) {
+        for(auto &idx : stmt->Idx->Idxs) {
+            std::string tile_str;
+            if (auto *tile_expr = dynamic_cast<IntExprAST*>(idx.start.get()))
+                tile_str = std::to_string(tile_expr->Val);
+            else
+                tile_str = idx.start->GetName();
+            dt.Tiles.push_back(tile_str);
+        }
+    }
     return dt;
   }
 
@@ -4115,15 +4250,18 @@ void NameableCall::Checks() {
       fn_deps[parser_struct->fn()].push_back(Callee);
   }
 
-  for(auto &arg : Args)
+  CallArgsTy dyn_types = CallArgsTy(Types);
+  for(auto &arg : Args) {
     arg->Checks();
+    dyn_types.args.push_back(arg->GetName());
+  }
 
 
 
   bool found=false;
   DynamicArgs = GetDynamicArgs(parser_struct, Line, Callee,
-                               CallArgsTy(Types), found, false);
-
+                               dyn_types, found, false);
+  GetLayoutTiles(Callee, Types, CArgs, DynamicArgs);
 
   // if (MemId==OM_non_obj)
   MemId = (*parser_struct->mem_id)++;

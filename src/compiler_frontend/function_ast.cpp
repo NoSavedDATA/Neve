@@ -893,6 +893,8 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
 
   int args_count = P.Args.size();
   auto it = TheFunction->arg_begin();
+    if (begins_with(function_name, "layout_set"))
+        LogBlue("fn: " + function_name);
   for (int i=0; i<args_count; ++i, ++it) {
         llvm::Argument &Arg = *it;
 
@@ -901,6 +903,8 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
 
         if (Fn_Compiled_Values[fn_name].layouts.count(arg_name))
             data_typeVars[function_name][arg_name] = Fn_Compiled_Values[fn_name].layouts[arg_name]; 
+        if (begins_with(function_name, "layout_set"))
+            LogBlue("    Arg: " + arg_name);
   }
 
   if (idx>=0)
