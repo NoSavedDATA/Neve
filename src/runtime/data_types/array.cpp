@@ -888,3 +888,60 @@ extern "C" bool array_eq_int(Scope_Struct *ctx, DT_array *arr_x, DT_array *arr_y
     ) == 0;
     // return true;
 }
+
+
+extern "C" int write_array_C(int fd, DT_array *arr) {
+    if (!arr) return -1;
+
+    // 1. Write all scalar metadata fields
+    if (write(fd, &arr->virtual_size, sizeof(int)) < 0) return -1;
+    if (write(fd, &arr->size, sizeof(int)) < 0) return -1;
+    if (write(fd, &arr->elem_size, sizeof(int)) < 0) return -1;
+    if (write(fd, &arr->type, sizeof(uint16_t)) < 0) return -1;
+
+    // 2. Write the actual data buffer (size * elem_size bytes)
+    size_t total_bytes = (size_t)arr->size * (size_t)arr->elem_size;
+    if (total_bytes > 0 && arr->data != nullptr) {
+        if (write(fd, arr->data, total_bytes) < 0) return -1;
+    }
+
+    return 0;
+}
+
+extern "C" DT_array *read_array_C(int fd) {
+    DT_array *arr = new DT_array();
+
+    if (read(fd, &arr->virtual_size, sizeof(int)) <= 0) {
+        delete arr;
+        return nullptr;
+    }
+    if (read(fd, &arr->size, sizeof(int)) <= 0)         {
+        delete arr;
+        return nullptr;
+    }
+    if (read(fd, &arr->elem_size, sizeof(int)) <= 0)    {
+        delete arr;
+        return nullptr;
+    }
+    if (read(fd, &arr->type, sizeof(uint16_t)) <= 0)    {
+        delete arr;
+        return nullptr;
+    }
+
+    // 2. Allocate buffer using virtual_size (capacity) and read size elements
+    size_t alloc_bytes = (size_t)arr->virtual_size * (size_t)arr->elem_size;
+    size_t read_bytes  = (size_t)arr->size * (size_t)arr->elem_size;
+
+    if (alloc_bytes > 0) {
+        arr->data = malloc(alloc_bytes);
+        if (read_bytes > 0) {
+            if (read(fd, arr->data, read_bytes) < 0) {
+                free(arr->data);
+                delete arr;
+                return nullptr;
+            }
+        }
+    }
+
+    return arr;
+}

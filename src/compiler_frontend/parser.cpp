@@ -982,13 +982,15 @@ std::unique_ptr<ExprAST> ParseStandardForExpr(Parser_Struct *parser_struct, std:
   Body = ParseIndentedBodies(loop_parser_struct, cur_level_tabs, class_name);
   // data_typeVars[parser_struct->fn()] = prev_vars;
 
-  return std::make_unique<ForExprAST>(IdName, std::move(Start), std::move(End),
-                                       std::move(Step), std::move(Body), parser_struct,
+  return std::make_unique<ForExprAST>(IdName, std::move(Start),
+                                       std::move(End),
+                                       std::move(Step),
+                                       std::move(Body), parser_struct,
                                        scope_depth, cstmtid);
 }
 
 
-std::unique_ptr<ExprAST> ParseForEachExpr(Parser_Struct *parser_struct, std::string class_name, int cur_level_tabs, std::string IdName) {
+std::unique_ptr<ExprAST> ParseForInExpr(Parser_Struct *parser_struct, std::string class_name, int cur_level_tabs, std::string IdName) {
 
   
   getNextToken(); // eat "in".
@@ -1007,9 +1009,60 @@ std::unique_ptr<ExprAST> ParseForEachExpr(Parser_Struct *parser_struct, std::str
   Body = ParseIndentedBodies(loop_parser_struct, cur_level_tabs, class_name);
 
 
-  return std::make_unique<ForEachExprAST>(IdName, std::move(Vec), std::move(Body), parser_struct,
+  return std::make_unique<ForInExprAST>(IdName, std::move(Vec), std::move(Body), parser_struct,
           scope_depth, cstmtid);
 }
+
+
+std::unique_ptr<ExprAST> ParseForEachExpr(Parser_Struct *parser_struct, std::string class_name, int cur_level_tabs) {
+
+  
+  getNextToken(); // eat "each"
+
+
+  if (CurTok!=tok_data&&CurTok!=tok_identifier)
+    LogError(parser_struct->line, "for each expected a data type");
+  
+  std::string data_type = IdentifierStr;
+  getNextToken(); // eat data type
+  
+
+  if (CurTok!=tok_in)
+    LogError(parser_struct->line, "for each expected \"in\"");
+  getNextToken(); // eat "in"
+
+
+  auto obj = ParseNameableExpr(parser_struct, std::make_unique<NameableRoot>(parser_struct), class_name, false);
+
+
+  if (CurTok!=tok_as)
+    LogError(parser_struct->line, "for each expected \"as\"");
+  getNextToken(); // eat "as"
+
+  if (CurTok!=tok_identifier)
+    LogError(parser_struct->line, "for each expected a loop var name");
+  std::string varname = IdentifierStr;
+  getNextToken(); // eat loop var
+
+
+  if (CurTok!=tok_space)
+    LogError(parser_struct->line, "for each expected line break");
+  getNextToken(); // eat \n
+
+
+
+  std::vector<std::unique_ptr<ExprAST>> Body;
+  Parser_Struct *loop_parser_struct = parser_struct->Copy();
+  uint64_t scope_depth = parser_struct->scope_depth++;
+  uint64_t cstmtid = (*parser_struct->control_stmt_id)++;
+  Body = ParseIndentedBodies(loop_parser_struct, cur_level_tabs, class_name);
+
+
+  return std::make_unique<ForEachExprAST>(data_type, varname,
+          std::move(obj), std::move(Body), parser_struct,
+          scope_depth, cstmtid);
+}
+
 
 
 /// forexpr ::= 'for' identifier '=' expr ',' expr (',' expr)? 'in' expression
@@ -1021,9 +1074,14 @@ std::unique_ptr<ExprAST> ParseForExpr(Parser_Struct *parser_struct, std::string 
 
   getNextToken(); // eat the for.
 
+  if (CurTok==tok_each)
+    return ParseForEachExpr(parser_struct, class_name, cur_level_tabs);
+
   if(CurTok!=tok_identifier)
     LogError(parser_struct->line, "Unexpected token \"" + ReverseToken(CurTok) + "\" on \"for in\" expression. Expected control variable name.");
  
+
+
 
   std::string IdName = IdentifierStr;
   getNextToken(); // eat identifier.  
@@ -1031,7 +1089,8 @@ std::unique_ptr<ExprAST> ParseForExpr(Parser_Struct *parser_struct, std::string 
 
 
   if (CurTok==tok_in)
-    return ParseForEachExpr(parser_struct, class_name, cur_level_tabs, IdName);
+    return ParseForInExpr(parser_struct, class_name, cur_level_tabs, IdName);
+
   
 
   if (CurTok=='=') {
@@ -2989,7 +3048,8 @@ std::unique_ptr<ExprAST> ParseClass(Parser_Struct *parser_struct) {
     bool is_owned=false,is_view=false;
     bool is_struct = in_vec(data_type,compound_tokens)||data_type=="channel"; 
     
-    Data_Tree data_tree = ParseDataTree(data_type, is_struct, parser_struct,
+    Data_Tree data_tree = ParseDataTree(data_type,
+                                        is_struct, parser_struct,
                                         is_owned, is_view);
 
     

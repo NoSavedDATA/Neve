@@ -90,6 +90,7 @@ enum Token {
     tok_then = -7,
     tok_else = -8,
     tok_for = -9,
+    tok_each = -107,
     tok_while = -10,
     tok_break = -67,
     tok_continue = -83,

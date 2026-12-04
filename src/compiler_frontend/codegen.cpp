@@ -135,6 +135,14 @@ llvm::Type *get_type_from_data(Parser_Struct *parser_struct, Data_Tree dt) {
 }
 
 
+Value *GlobalStrView(std::string str) {
+    Value *view_val = UndefValue::get(struct_types["DT_str"]);
+    Value *inner = global_str(str);
+    Value *size_val = const_int(str.size());
+    view_val = Builder->CreateInsertValue(view_val, inner, {0});
+    view_val = Builder->CreateInsertValue(view_val, size_val, {1});
+    return view_val;
+}
 
 
 Value * VoidPtr_toValue(void *vec) {
@@ -1911,8 +1919,12 @@ void Get_Recursive_Assign_Statements(const std::vector<std::unique_ptr<ExprAST>>
             Get_Recursive_Assign_Statements(while_stmt->Body, assigned_vars);
         if (auto *while_stmt = dynamic_cast<ForExprAST*>(body.get()))
             Get_Recursive_Assign_Statements(while_stmt->Body, assigned_vars);
+        if (auto *while_stmt = dynamic_cast<ForInExprAST*>(body.get()))
+            Get_Recursive_Assign_Statements(while_stmt->Body, assigned_vars);
+
         if (auto *while_stmt = dynamic_cast<ForEachExprAST*>(body.get()))
             Get_Recursive_Assign_Statements(while_stmt->Body, assigned_vars);
+
         
         if (auto *bin_stmt = dynamic_cast<BinaryExprAST*>(body.get())) {
             char op = bin_stmt->Op;
@@ -2067,11 +2079,235 @@ Value *ForExprAST::codegen(Value *scope_struct) {
     return Constant::getNullValue(Type::getInt32Ty(*TheContext));
 }
 
+bool ClassHasAttr(std::string _class, std::string query) {
+    if (Classes.count(_class)==0)
+        return false;
+    for(auto &attr : ClassAttrsName[_class]) {
+        std::string type = data_typeVars[_class][attr].Type;
+        if (type==query||ClassHasAttr(type, query))
+            return true;
+    }
+    return false;
+}
+
+
+void ForEachExprAST::codegen_1obj(Value *scope_struct,
+        Value *obj_ptr, std::string obj_type,
+        std::string full_name,
+        Value *nullPtr,
+        Function *TheFunction) {
+    Value *cur_attr;
+
+    StructType *st = struct_types["class_"+obj_type]; 
+    std::vector<std::string> nested;
+
+    for(auto &attr : ClassAttrsName[obj_type]) {
+        std::string type = data_typeVars[obj_type][attr].Type;
+
+
+        if (ClassHasAttr(type, Type))
+            nested.push_back(attr);
+        
+        if (type==Type) {
+            int attr_idx = ClassAttrs[obj_type][attr];
+            cur_attr = Builder->CreateStructGEP(st, obj_ptr, attr_idx);
+            cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
+
+            std::cout << "SET " << parser_struct->fn() << "\n";
 
 
 
+            function_values[parser_struct->fn()][VarName] = cur_attr;
+            function_values[parser_struct->fn()]["attr_name"] = GlobalStrView(full_name+"."+attr);
+            for(auto &body : Body)
+                body->codegen(scope_struct);
+        }
+    }
+
+    for(auto &attr : nested) {
+        std::string attr_type = data_typeVars[obj_type][attr].Type;
+        int attr_idx = ClassAttrs[obj_type][attr];
+
+        cur_attr = Builder->CreateStructGEP(st, obj_ptr, attr_idx);
+        cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
+
+        BasicBlock *okBB = BasicBlock::Create(*TheContext, "foreach.cond", TheFunction);
+        BasicBlock *AfterBB  = BasicBlock::Create(*TheContext, "foreach.loop", TheFunction);
+
+
+        Builder->CreateCondBr(
+                Builder->CreateICmpEQ(cur_attr, nullPtr),
+                AfterBB, okBB
+                );
+        
+        Builder->SetInsertPoint(okBB);
+
+        codegen_1obj(scope_struct, cur_attr, attr_type,
+                full_name+"."+attr_type,
+                nullPtr, TheFunction);
+
+        Builder->CreateBr(AfterBB);
+        Builder->SetInsertPoint(AfterBB);
+    }
+}
 
 Value *ForEachExprAST::codegen(Value *scope_struct) {
+    if (not ShallCodegen)
+        return ConstantFP::get(*TheContext, APFloat(0.0f));
+    std::string fn = parser_struct->fn();
+
+    Function *TheFunction = Builder->GetInsertBlock()->getParent();
+    check_scope_struct_sweep(TheFunction, scope_struct, parser_struct);
+
+    Value *ptr = Obj->codegen(scope_struct);
+    Value *nullPtr = ConstantPointerNull::get(
+                cast<PointerType>(int8PtrTy)
+            );
+    Data_Tree obj_dt = Obj->GetDataTree();
+    obj_dt.Print();
+    std::string obj_type = obj_dt.Type;
+
+    std::string full_name = obj_type;
+
+    codegen_1obj(scope_struct, ptr, obj_type,
+            full_name,
+            nullPtr, TheFunction);
+    
+
+
+
+
+    //
+    // Value *_zero = const_int(0);
+    // Value *CurIdx = const_int(0);
+    //
+    // function_values[fn][VarName] = CurIdx;
+    //
+    // Value *vec = Vec->codegen(scope_struct);
+    //
+    // StructType *st = struct_types["array"];
+    // Value *vec_size_gep = Builder->CreateStructGEP(st, vec, 0);
+    // Value *VecSize = Builder->CreateLoad(intTy, vec_size_gep);
+    //
+    //
+    //
+    // // Make the new basic block for the loop header, inserting after current
+    // // block.
+    // BasicBlock *CondBB = BasicBlock::Create(*TheContext, "foreach.cond", TheFunction);
+    // BasicBlock *IncBB  = BasicBlock::Create(*TheContext, "foreach.inc");
+    // BasicBlock *LoopBB  = BasicBlock::Create(*TheContext, "foreach.loop");
+    // BasicBlock *AfterBB  = BasicBlock::Create(*TheContext, "foreach.after");
+    // BasicBlock *PreheaderBB = Builder->GetInsertBlock();
+    //
+    //
+    // block_values[PreheaderBB] = function_values[fn];
+    //
+    // // Insert an explicit fall through from the current block to the LoopBB.
+    // Builder->CreateBr(CondBB); 
+    // Builder->SetInsertPoint(CondBB);
+    //
+    //
+    // // --- PHI Nodes --- //
+    // std::vector<std::string> assigned_vars, changed_vars;
+    // Get_Recursive_Assign_Statements(Body, assigned_vars);
+    // // Possible phi for each value
+    // auto old_function_values = function_values[fn];
+    // std::map<std::string, PHINode*> function_phi_values;
+    // for (const auto &name : assigned_vars) {
+    //     if (name!=VarName && old_function_values.count(name)>0) {
+    //         changed_vars.push_back(name);
+    //         Value *val = old_function_values[name];
+    //         PHINode *phi_val = Builder->CreatePHI(val->getType(), 2, name.c_str());
+    //         phi_val->addIncoming(val, PreheaderBB);
+    //         function_phi_values[name] = phi_val;
+    //         function_values[fn][name] = phi_val;
+    //     }
+    // }
+    // // Control var phi
+    // PHINode *LoopVar = Builder->CreatePHI(CurIdx->getType(), 2, VarName.c_str());
+    // LoopVar->addIncoming(CurIdx, PreheaderBB);
+    // function_values[fn][VarName] = LoopVar;
+    //
+    //
+    //
+    // // Emit the body of the loop.  This, like any other expr, can change the
+    // // current BB.  Note that we ignore the value computed by the body, but don't
+    // // allow an error.
+    //
+    // Value *StepVal = const_int(1);
+    //
+    //
+    // // Compute the end condition.
+    // Value *EndCond = Builder->CreateICmpNE(
+    //         LoopVar, VecSize, "loopcond");
+    //
+    //
+    // // conditional goto branch
+    // Builder->CreateCondBr(EndCond, LoopBB, AfterBB);
+    //
+    //
+    // // codegen body and increment
+    // TheFunction->insert(TheFunction->end(), LoopBB);
+    // Builder->SetInsertPoint(LoopBB);
+    //
+    //
+    //
+    //
+    // std::string vec_type = UnmangleVec(data_type);
+    // Value *vec_value;
+    // if (vec_type=="array") {
+    //     StructType *st = struct_types["array"];
+    //     llvm::Type *elem_type = get_type_from_str(Type); 
+    //
+    //     Value *elem_size_gep = Builder->CreateStructGEP(st, vec, 2); 
+    //     Value *elem_size = Builder->CreateLoad(intTy, elem_size_gep);
+    //
+    //     Value *vec_gep = Builder->CreateStructGEP(st, vec, 3);
+    //     Value *array = Builder->CreateLoad(int8PtrTy, vec_gep);
+    //
+    //     Value *element = Builder->CreateGEP(Type::getInt8Ty(*TheContext), array, Builder->CreateMul(LoopVar, elem_size));
+    //     vec_value = Builder->CreateLoad(elem_type, element, "elem");  
+    // } else {
+    //     vec_value = callret(vec_type+"_Idx", {scope_struct, vec, LoopVar});
+    // }
+    // if((vec_type=="list"||vec_type=="tuple")&&(Type=="float"||Type=="int"))
+    //     vec_value = callret("to_"+Type, {scope_struct, vec_value});
+    // function_values[fn][VarName] = vec_value;
+    //
+    // std::map<std::string, Value*> break_values_snapshot;
+    // std::vector<BasicBlock *> BreakBB, ContinueBB;
+    // Codegen_Loop_Body(scope_struct,parser_struct, Body, LoopBB, IncBB, AfterBB, break_values_snapshot, BreakBB, ContinueBB);
+    // block_values[Builder->GetInsertBlock()] = function_values[fn];
+    //
+    //
+    // Builder->CreateBr(IncBB);
+    // TheFunction->insert(TheFunction->end(), IncBB);
+    // Builder->SetInsertPoint(IncBB);
+    //
+    // BasicBlock *CurBB = Builder->GetInsertBlock(); // Catch branching scenarios
+    // Value *NextVal = Builder->CreateAdd(LoopVar, StepVal, "nextvar"); // Increment  
+    //
+    // LoopVar->addIncoming(NextVal, CurBB);
+    //
+    // SetPHIs(fn, changed_vars, function_phi_values, CurBB);
+    //
+    // Builder->CreateBr(CondBB);
+    //
+    //
+    //
+    // TheFunction->insert(TheFunction->end(), AfterBB);
+    // Builder->SetInsertPoint(AfterBB);
+    //
+    // SetBreakPHIS(parser_struct, assigned_vars, old_function_values, function_phi_values, BreakBB, CondBB);
+    //
+
+    ClearOwned(scope_struct, fn, parser_struct->base_name);
+    return const_float(0.0f);
+}
+
+
+
+Value *ForInExprAST::codegen(Value *scope_struct) {
     if (not ShallCodegen)
         return ConstantFP::get(*TheContext, APFloat(0.0f));
     std::string fn = parser_struct->fn();
@@ -2172,8 +2408,6 @@ Value *ForEachExprAST::codegen(Value *scope_struct) {
         Value *element = Builder->CreateGEP(Type::getInt8Ty(*TheContext), array, Builder->CreateMul(LoopVar, elem_size));
         vec_value = Builder->CreateLoad(elem_type, element, "elem");  
     } else {
-        std::cout << "ForEach idx" << "\n";
-        std::cout << "for each vec_type: " << vec_type << "\n";
         vec_value = callret(vec_type+"_Idx", {scope_struct, vec, LoopVar});
     }
     if((vec_type=="list"||vec_type=="tuple")&&(Type=="float"||Type=="int"))
@@ -5248,6 +5482,7 @@ Value *NestedVariableExprAST::codegen(Value *scope_struct) {
     return ptr;
 }
 
+
 Value *ViewExprAST::codegen(Value *scope_struct) {
     Value *view_val = UndefValue::get(struct_types["DT_str"]);
     Value *inner = LHS->codegen(scope_struct);
@@ -5334,10 +5569,13 @@ void DispatchOwnedFree(std::string base_fn, std::string fn, Value *memV, int mem
             parent_stmt->RegisterOwned(fn, dt, memid, memV);
         }
 
-        if (auto *parent_stmt = dynamic_cast<ForEachExprAST*>(parent)) {
-            // std::cout << "parent call: " << parent_stmt->Callee << "\n";
+        if (auto *parent_stmt = dynamic_cast<ForInExprAST*>(parent)) {
             parent_stmt->RegisterOwned(fn, dt, memid, memV);
         }
+        if (auto *parent_stmt = dynamic_cast<ForEachExprAST*>(parent)) {
+            parent_stmt->RegisterOwned(fn, dt, memid, memV);
+        }
+
 
         if (auto *parent_stmt = dynamic_cast<RetExprAST*>(parent)) {
             // parent_stmt->RegisterOwned(dt, memid, memV);

@@ -668,11 +668,11 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         CallArgsTy t_templ = tpair.first;
         CallArgsTy templ = t_templ;
 
-        // if (ends_with(fn, "register")||begins_with(fn, "bar")) {
-            // std::cout << "compare " << fn << ": " << Template_FnAST[fn].size() << "\n";
-            // print_dt_vec(CArgs.dts);
-            // print_dt_vec(templ.dts);
-        // }
+        if (ends_with(fn, "save")||begins_with(fn, "bar")) {
+            std::cout << "compare " << fn << ": " << Template_FnAST[fn].size() << "\n";
+            print_dt_vec(CArgs.dts);
+            print_dt_vec(templ.dts);
+        }
 
         if (!CompareDTs(CArgs, templ, true, true))
             continue;
@@ -891,8 +891,10 @@ std::string SolveTemplate(Parser_Struct *parser_struct, int Line,
 
   if (!found) {
       if (Template_FnAST.count(Callee)>0) {
+          std::cout << "got template? " << Callee << "\n";
         Callee = GenTemplate(parser_struct, Callee, CArgs, found);
       }
+
       if (!found && has_owned) {
         Template_FnAST[Callee][CArgs] = TheJIT->fn_map[Callee];
         Callee = GenTemplate(parser_struct, Callee, CArgs, found);
@@ -987,12 +989,20 @@ void IfExprAST::Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut) {
 }
 
 
-void ForEachExprAST::Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut) {
+void ForInExprAST::Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut) {
     fn(this);
     Vec->Traverse(fn);
     for (auto &expr : Body) 
         expr->Traverse(fn);
 }
+
+void ForEachExprAST::Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut) {
+    fn(this);
+    Obj->Traverse(fn);
+    for (auto &expr : Body) 
+        expr->Traverse(fn);
+}
+
 
 void WhileExprAST::Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut) {
     fn(this);
@@ -1144,13 +1154,22 @@ void IfExprAST::TraversePost(const std::function<void(ExprAST*)>& fn) {
 }
 
 
-void ForEachExprAST::TraversePost(const std::function<void(ExprAST*)>& fn) {
+void ForInExprAST::TraversePost(const std::function<void(ExprAST*)>& fn) {
     Vec->TraversePost(fn);
     for (auto &expr : Body) {
         expr->TraversePost(fn);
     }
     fn(this);
 }
+
+void ForEachExprAST::TraversePost(const std::function<void(ExprAST*)>& fn) {
+    Obj->TraversePost(fn);
+    for (auto &expr : Body) {
+        expr->TraversePost(fn);
+    }
+    fn(this);
+}
+
 
 void WhileExprAST::TraversePost(const std::function<void(ExprAST*)>& fn) {
     Cond->TraversePost(fn);
@@ -1261,11 +1280,18 @@ void ForExprAST::SetCValues(Parser_Struct *parser_struct) {
         expr->SetCValues(parser_struct);
 }
 
+void ForInExprAST::SetCValues(Parser_Struct *parser_struct) {
+    this->parser_struct->cvalues = parser_struct->cvalues;
+    for (auto &expr : Body)
+        expr->SetCValues(parser_struct);
+}
+
 void ForEachExprAST::SetCValues(Parser_Struct *parser_struct) {
     this->parser_struct->cvalues = parser_struct->cvalues;
     for (auto &expr : Body)
         expr->SetCValues(parser_struct);
 }
+
 
 void WhileExprAST::SetCValues(Parser_Struct *parser_struct) {
     this->parser_struct->cvalues = parser_struct->cvalues;
@@ -3126,7 +3152,7 @@ void ForExprAST::Checks() {
     }
 }
 
-void ForEachExprAST::Checks() {
+void ForInExprAST::Checks() {
 
   data_type = Vec->GetDataTree();
   if(data_type.Nested_Data.size()==0) {
@@ -3135,6 +3161,15 @@ void ForEachExprAST::Checks() {
   }
   data_typeVars[parser_struct->fn()][VarName] = data_type.Nested_Data[0];
   Type = data_type.Nested_Data[0].Type;
+  for (auto &body : Body) {
+      body->Checks();
+  }
+}
+
+
+void ForEachExprAST::Checks() {
+  data_typeVars[parser_struct->fn()][VarName] = Type;
+  data_typeVars[parser_struct->fn()]["attr_name"] = Data_Tree("str");
   for (auto &body : Body) {
       body->Checks();
   }
@@ -3230,7 +3265,7 @@ ForExprAST::ForExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Star
   
 
 /// ForExprAST - Expression class for for.
-ForEachExprAST::ForEachExprAST(const std::string &VarName,
+ForInExprAST::ForInExprAST(const std::string &VarName,
           std::unique_ptr<ExprAST> Vec,
           std::vector<std::unique_ptr<ExprAST>> Body, 
           Parser_Struct *parser_struct,
@@ -3242,6 +3277,37 @@ ForEachExprAST::ForEachExprAST(const std::string &VarName,
     typeVars[parser_struct->fn()][VarName] = "foreach_control_var";
 
   this->Vec->Parent = this;
+  uint64_t depth = scope_depth+1;
+  BranchId = ExprBranch(depth, control_stmt_id, 1, 2);
+
+  fn_conditional_stmt[parser_struct->fn()][control_stmt_id] = this;
+  fn_loop_stmt[parser_struct->fn()][control_stmt_id] = this;
+
+
+  for (auto &body : this->Body) {
+      if (body->BranchId.IsCstmtSkip())
+          continue;
+      body->Traverse([this](ExprAST *node) {
+        ExprSetBranch(node, BranchId);
+      });
+  }
+
+  ExprTieBranch(parser_struct, this->Body, control_stmt_id);
+}
+
+
+ForEachExprAST::ForEachExprAST(const std::string &Type,
+          const std::string &VarName,
+          std::unique_ptr<ExprAST> Obj,
+          std::vector<std::unique_ptr<ExprAST>> Body, 
+          Parser_Struct *parser_struct,
+          uint64_t scope_depth, uint64_t control_stmt_id)
+    : VarName(VarName), Type(Type), Obj(std::move(Obj)), Body(std::move(Body)) {
+  this->parser_struct = parser_struct;
+  Line = parser_struct->line;
+  this->data_type = data_type;
+
+  this->Obj->Parent = this;
   uint64_t depth = scope_depth+1;
   BranchId = ExprBranch(depth, control_stmt_id, 1, 2);
 

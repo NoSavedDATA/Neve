@@ -1568,6 +1568,20 @@ void Generate_LLVM_Functions() {
 	);
 	TheModule->getOrInsertFunction("array_eq_int", array_eq_intTy);
 
+	FunctionType *write_array_CTy= FunctionType::get(
+		Type::getInt32Ty(*TheContext),
+		{Type::getInt32Ty(*TheContext), int8PtrTy},
+		false
+	);
+	TheModule->getOrInsertFunction("write_array_C", write_array_CTy);
+
+	FunctionType *read_array_CTy= FunctionType::get(
+		int8PtrTy,
+		{Type::getInt32Ty(*TheContext)},
+		false
+	);
+	TheModule->getOrInsertFunction("read_array_C", read_array_CTy);
+
 	FunctionType *print_vec_i8Ty= FunctionType::get(
 		Type::getInt32Ty(*TheContext),
 		{int8PtrTy, Type::getInt32Ty(*TheContext)},

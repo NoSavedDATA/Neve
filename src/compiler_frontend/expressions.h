@@ -1038,13 +1038,13 @@ class ForExprAST : public ExprAST, public OwnedHolder {
 };
 
 /// ForExprAST - Expression class for for.
-class ForEachExprAST : public ExprAST, public OwnedHolder {
+class ForInExprAST : public ExprAST, public OwnedHolder {
   std::string VarName;
   std::unique_ptr<ExprAST> Vec;
 
   public:
     std::vector<std::unique_ptr<ExprAST>> Body;
-    ForEachExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Vec,
+    ForInExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Vec,
               std::vector<std::unique_ptr<ExprAST>> Body,
               Parser_Struct *,
               uint64_t scope_depth, uint64_t control_stmt_id);
@@ -1055,6 +1055,30 @@ class ForEachExprAST : public ExprAST, public OwnedHolder {
   void Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut=false) override;
   void TraversePost(const std::function<void(ExprAST*)>& fn) override;
 };
+
+class ForEachExprAST : public ExprAST, public OwnedHolder {
+  std::string Type, VarName;
+  std::unique_ptr<ExprAST> Obj;
+
+  public:
+    std::vector<std::unique_ptr<ExprAST>> Body;
+    ForEachExprAST(const std::string &Type,
+              const std::string &,
+              std::unique_ptr<ExprAST> Obj,
+              std::vector<std::unique_ptr<ExprAST>> Body,
+              Parser_Struct *,
+              uint64_t scope_depth, uint64_t control_stmt_id);
+
+  Value *codegen(Value *scope_struct) override;
+  void codegen_1obj(Value *scope_struct, Value *, std::string,
+          std::string attr_name,
+          Value *, Function*);
+  void Checks() override;
+  void SetCValues(Parser_Struct *) override;
+  void Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut=false) override;
+  void TraversePost(const std::function<void(ExprAST*)>& fn) override;
+};
+
 
 /// WhileExprAST - Expression class for while.
 class WhileExprAST : public ExprAST, public OwnedHolder {

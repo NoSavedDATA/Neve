@@ -56,6 +56,7 @@ std::map<int, std::string> token_to_string = {
   { tok_luthi, "lut_hi" },
 
   { tok_layout, "tok layout" },
+  { tok_each, "tok each" },
 
   { tok_new, "tok new" },
   { tok_own, "tok own" },
@@ -226,6 +227,7 @@ std::map<std::string, char> string_tokens = {{"var", tok_var}, {"self", tok_self
                                              {"ctor", tok_constructor}, {"class", tok_class}, {"extern", tok_extern},
                                              {"import", tok_import}, {"if", tok_if}, {"then", tok_then},
                                              {"else", tok_else}, {"for", tok_for},
+                                             {"each", tok_each},
 										     {"while", tok_while}, {"async", tok_async}, {"asyncs", tok_asyncs},
                                              {"finish", tok_async_finish},
 											 {"in", tok_in}, {"global", tok_global}, {"no_grad", tok_no_grad},

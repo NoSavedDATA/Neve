@@ -65,6 +65,18 @@ Value *print_bb(Parser_Struct *, Function *,
 Value *print_Value(Parser_Struct *, Function *,
                  std::string, Data_Tree, std::vector<Data_Tree>&,
                  Value *, std::vector<std::unique_ptr<ExprAST>> &, std::vector<Value*>&);
+Value *c_write(Parser_Struct *parser_struct, Function *TheFunction,
+               std::string Callee, Data_Tree data_type,
+               std::vector<Data_Tree> &args_type,
+               Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
+Value *c_open_write(Parser_Struct *parser_struct, Function *TheFunction,
+               std::string Callee, Data_Tree data_type,
+               std::vector<Data_Tree> &args_type,
+               Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
+Value *c_close(Parser_Struct *parser_struct, Function *TheFunction,
+               std::string Callee, Data_Tree data_type,
+               std::vector<Data_Tree> &args_type,
+               Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
 Value *to_char(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);

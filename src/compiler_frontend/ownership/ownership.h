@@ -57,6 +57,8 @@ inline bool has_body(ExprAST *expr) {
         return true;
     if (auto *stmt = dynamic_cast<ForExprAST*>(expr))
         return true;
+    if (auto *stmt = dynamic_cast<ForInExprAST*>(expr))
+        return true;
     if (auto *stmt = dynamic_cast<ForEachExprAST*>(expr))
         return true;
     if (auto *stmt = dynamic_cast<WhileExprAST*>(expr))

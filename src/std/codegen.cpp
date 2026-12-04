@@ -283,6 +283,72 @@ Value *c_read(Parser_Struct * parser_struct, Function *TheFunction,
     return callret("read", {ArgsV[0], src, ArgsV[2]});
 }
 
+Value *c_write(Parser_Struct *parser_struct, Function *TheFunction,
+               std::string Callee, Data_Tree data_type,
+               std::vector<Data_Tree> &args_type,
+               Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV) {
+    Value *fd = ArgsV[0];
+    Value *val = ArgsV[1];
+    std::string val_type = args_type[1].Type; // Adjust to your Data_Tree type field
+
+    Value *buf_ptr = nullptr;
+    Value *byte_len = nullptr;
+
+    if (val_type == "str") {
+        // Neve string view struct: {0} = char*, {1} = size
+        buf_ptr = Builder->CreateExtractValue(val, {0});
+        byte_len = Builder->CreateExtractValue(val, {1});
+    } else if (val->getType() == int8PtrTy) {
+        // Raw pointer (e.g. float* / int* / void*): expects c_write(fd, ptr, num_bytes)
+        buf_ptr = val;
+        byte_len = ArgsV[2];
+    } else if (val_type == "array") {
+        return callret("write_array_C", {fd, val});
+    } else {
+        // Scalar (int, float, etc.): spill to stack slot and cast to int8PtrTy
+        Type *llvm_ty = val->getType();
+        AllocaInst *tmp = Builder->CreateAlloca(llvm_ty, nullptr, "write_tmp");
+        Builder->CreateStore(val, tmp);
+
+        buf_ptr = Builder->CreateBitCast(tmp, int8PtrTy);
+        uint64_t size_bytes = TheModule->getDataLayout().getTypeAllocSize(llvm_ty);
+        byte_len = const_int(size_bytes);
+    }
+
+    return callret("write", {fd, buf_ptr, byte_len});
+}
+
+Value *c_open_write(Parser_Struct *parser_struct, Function *TheFunction,
+                    std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+                    Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV) {
+    Value *str = Builder->CreateExtractValue(ArgsV[0], {0});
+
+    // O_WRONLY (1) | O_CREAT (64) | O_TRUNC (512) = 577; mode 0644 = 420
+    Value *fd = callret("open", {str, const_int(577), const_int(420)});
+
+    BasicBlock *ErrBB = BasicBlock::Create(*TheContext, "file_write.err", TheFunction);
+    BasicBlock *GoodBB = BasicBlock::Create(*TheContext, "file_write.good", TheFunction);
+
+    Value *is_err = Builder->CreateICmpSLT(fd, const_int(0));
+    Builder->CreateCondBr(is_err, ErrBB, GoodBB);
+
+    Builder->SetInsertPoint(ErrBB);
+    Value *err_msg = callret("ConcatStr", {scope_struct, global_str("Failed to open "), str});
+    err_msg = callret("ConcatStr", {scope_struct, err_msg, global_str(" for writing.")});
+    call("LogErrorCall", {const_int(parser_struct->line), err_msg});
+    Builder->CreateUnreachable();
+
+    Builder->SetInsertPoint(GoodBB);
+    return fd;
+}
+
+Value *c_close(Parser_Struct *parser_struct, Function *TheFunction,
+               std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+               Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV) {
+    return callret("close", {ArgsV[0]});
+}
+
+
 Value *c_malloc(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
