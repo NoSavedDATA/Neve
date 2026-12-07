@@ -668,11 +668,11 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         CallArgsTy t_templ = tpair.first;
         CallArgsTy templ = t_templ;
 
-        if (ends_with(fn, "save")||begins_with(fn, "bar")) {
-            std::cout << "compare " << fn << ": " << Template_FnAST[fn].size() << "\n";
-            print_dt_vec(CArgs.dts);
-            print_dt_vec(templ.dts);
-        }
+        // if (ends_with(fn, "save")||begins_with(fn, "bar")) {
+        //     std::cout << "compare " << fn << ": " << Template_FnAST[fn].size() << "\n";
+        //     print_dt_vec(CArgs.dts);
+        //     print_dt_vec(templ.dts);
+        // }
 
         if (!CompareDTs(CArgs, templ, true, true))
             continue;
@@ -891,7 +891,6 @@ std::string SolveTemplate(Parser_Struct *parser_struct, int Line,
 
   if (!found) {
       if (Template_FnAST.count(Callee)>0) {
-          std::cout << "got template? " << Callee << "\n";
         Callee = GenTemplate(parser_struct, Callee, CArgs, found);
       }
 

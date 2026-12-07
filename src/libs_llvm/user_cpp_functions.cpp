@@ -74,6 +74,8 @@ void set_user_functions() {
 	llvm_callee["to_float"] = to_float;
 	llvm_callee["c_open"] = c_open;
 	llvm_callee["c_read"] = c_read;
+	llvm_callee["c_read_int"] = c_read_int;
+	llvm_callee["c_read_i64"] = c_read_i64;
 	llvm_callee["err"] = err;
 	llvm_callee["c_malloc"] = c_malloc;
 	llvm_callee["c_free"] = c_free;

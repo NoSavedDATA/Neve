@@ -283,6 +283,37 @@ Value *c_read(Parser_Struct * parser_struct, Function *TheFunction,
     return callret("read", {ArgsV[0], src, ArgsV[2]});
 }
 
+Value *c_read_scalar(Type *llvm_ty, Value *fd) {
+    AllocaInst *tmp = Builder->CreateAlloca(llvm_ty, nullptr, "read_tmp");
+    Value *buf_ptr = Builder->CreateBitCast(tmp, int8PtrTy);
+    uint64_t size_bytes = TheModule->getDataLayout().getTypeAllocSize(llvm_ty);
+    Value *byte_len = const_int(size_bytes);
+
+    callret("read", {fd, buf_ptr, byte_len});
+    return Builder->CreateLoad(llvm_ty, tmp, "read_val");
+}
+
+Value *c_read_int(Parser_Struct *parser_struct,
+                  Function *TheFunction,
+                  std::string Callee, Data_Tree data_type,
+                  std::vector<Data_Tree> &args_type,
+                  Value *scope_struct,
+                  std::vector<std::unique_ptr<ExprAST>> &Args,
+                  std::vector<Value*> &ArgsV) {
+    return c_read_scalar(Type::getInt32Ty(*TheContext), ArgsV[0]);
+}
+
+Value *c_read_i64(Parser_Struct *parser_struct,
+                  Function *TheFunction,
+                  std::string Callee, Data_Tree data_type,
+                  std::vector<Data_Tree> &args_type,
+                  Value *scope_struct,
+                  std::vector<std::unique_ptr<ExprAST>> &Args,
+                  std::vector<Value*> &ArgsV) {
+    return c_read_scalar(Type::getInt64Ty(*TheContext), ArgsV[0]);
+}
+
+
 Value *c_write(Parser_Struct *parser_struct, Function *TheFunction,
                std::string Callee, Data_Tree data_type,
                std::vector<Data_Tree> &args_type,

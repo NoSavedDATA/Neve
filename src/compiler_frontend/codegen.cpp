@@ -2113,10 +2113,6 @@ void ForEachExprAST::codegen_1obj(Value *scope_struct,
             cur_attr = Builder->CreateStructGEP(st, obj_ptr, attr_idx);
             cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
 
-            std::cout << "SET " << parser_struct->fn() << "\n";
-
-
-
             function_values[parser_struct->fn()][VarName] = cur_attr;
             function_values[parser_struct->fn()]["attr_name"] = GlobalStrView(full_name+"."+attr);
             for(auto &body : Body)
@@ -3942,7 +3938,17 @@ void AsyncImpl::GetInnerVars(Value *scope_struct,
             if (auto *stmt = dynamic_cast<NameableCall*>(node)) {
                 std::string name = stmt->Callee;
 
-                if(function_values[parser_struct->fn()].count(name)) {
+                bool processed = false;
+                for(auto &[sent, _, _] : Vars) {
+                    if (sent==name) {
+                        processed = true;
+                        break;
+                    }
+                }
+
+
+                if(function_values[parser_struct->fn()].count(name)
+                    &&!processed) {
                     Vars.push_back({name,
                             int8PtrTy,
                             function_values[parser_struct->fn()][name]});
@@ -3957,8 +3963,18 @@ void AsyncImpl::GetInnerVars(Value *scope_struct,
                 }
 
                 std::string name = stmt->GetName();
-                if (fn_val.count(name)>0) {
+
+                bool processed = false;
+                for(auto &[sent, _, _] : Vars) {
+                    if (sent==name) {
+                        processed = true;
+                        break;
+                    }
+                }
+
+                if (fn_val.count(name)>0&&!processed) {
                     Data_Tree dt = stmt->GetDataTree();
+                    dt.Print();
                     Vars.push_back({name,
                             get_type_from_data(parser_struct, dt),
                             fn_val[name]});
