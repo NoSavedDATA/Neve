@@ -265,6 +265,7 @@ void SetFnOwn(Parser_Struct *parser_struct, Value *scope_struct,
 
 
 
+//call
 void SetToBorrowedRet(Parser_Struct *parser_struct, 
          NameableCall *callexpr,
          std::vector<std::tuple<int,int,std::string>> &partialtakes) {
@@ -288,6 +289,7 @@ void SetToBorrowedRet(Parser_Struct *parser_struct,
          
         FunctionAST *fn_ast = TheJIT->fn_map[base_callee];
         Template_FnAST[base_callee][CArgs] = fn_ast;
+        // std::cout << "SetToBorrowedRet " << callee << "\n";
         callee = GenTemplate(parser_struct, base_callee, CArgs, found);
         // std::cout << "\n\t\033[33m<<<<<<<<<<<>>>>>>>>>" << callee << "\033[0m\n\n";
         
@@ -311,6 +313,7 @@ void SetToBorrowedRet(Parser_Struct *parser_struct,
 
 
 
+//Operation
 void SetToBorrowedRet(Parser_Struct *parser_struct, 
          BinaryExprAST *callexpr,
          std::vector<std::tuple<int,int,std::string>> &partialtakes) {
@@ -340,9 +343,10 @@ void SetToBorrowedRet(Parser_Struct *parser_struct,
         if (FnLastVersion.count(callee)==0)
             FnLastVersion[callee] = 1;
 
+        std::cout << "set to borrowed ret " << callee << "\n";
         callee = GenTemplate(parser_struct, base_callee, CArgs, found);
         callexpr->partialtakes[callee] = partialtakes;
-        // std::cout << "\n\t\033[33m<<<<<<<<<<<>>>>>>>>>" << callee << "\033[0m\n\n";
+        std::cout << "\n\t\033[33m<<<<<<<<<<<>>>>>>>>>" << callee << "\033[0m\n\n";
         
 
         for (auto &body : fn_ast->Body) {

@@ -94,7 +94,7 @@ extern "C" DT_array *array_Create(Scope_Struct *scope_struct,
 }
 extern "C" DT_array *array_Create_Owned(Scope_Struct *scope_struct,
         uint16_t elem_type) { 
-    // std::cout << "(Owned) array" << "\n";
+    std::cout << "(Owned) array" << "\n";
   int elem_size = (data_type_to_size.count(elem_type)>0)
       ? data_type_to_size[elem_type]
       : 8;
@@ -185,6 +185,31 @@ extern "C" DT_array *array_slice(Scope_Struct *scope_struct, DT_array *vec,\
   memcpy(new_data, (char*)data+start*elem_size, size*elem_size);
   return new_vec;
 }
+
+extern "C" DT_array *array_slice_Owned(Scope_Struct *scope_struct,
+                DT_array *vec,
+                uint16_t elem_type, int start, int end) { 
+  int vec_size = __atomic_load_n(&vec->virtual_size, __ATOMIC_ACQUIRE);
+  if (end>vec_size)
+      LogErrorQ(scope_struct->code_line, "Slice with end idx " + std::to_string(end) + " out of bounds. Array has size " + std::to_string(vec_size));
+  if (start>end)
+      LogErrorQ(scope_struct->code_line, "Array slice end \"" + std::to_string(end) + "\" is smaller than start: " + std::to_string(start));
+
+  int elem_size, size = end-start;
+  if(data_type_to_size.count(elem_type)>0)
+      elem_size = data_type_to_size[elem_type];
+  else
+      elem_size = 8;
+
+  DT_array *new_vec = (DT_array*)malloc(sizeof(DT_array));
+  new_vec->NewOwned(scope_struct, size, elem_size, scope_struct->thread_id, elem_type);
+
+  void *data = __atomic_load_n(&vec->data, __ATOMIC_ACQUIRE);
+  void *new_data = __atomic_load_n(&new_vec->data, __ATOMIC_ACQUIRE);
+  memcpy(new_data, (char*)data+start*elem_size, size*elem_size);
+  return new_vec;
+}
+
 
 
 extern "C" void *array_pop(Scope_Struct *scope_struct, DT_array *v) { 
@@ -412,6 +437,7 @@ extern "C" DT_array *array_int_NewVec(Scope_Struct *scope_struct, int first, ...
 
 extern "C" DT_array *array_int_NewVec_Taken(Scope_Struct *scope_struct, int first, ...) { 
   int elem_size = 4;
+  std::cout << "INT NEW VEC TAKEN " << "\n";
 
   // DT_array *vec = newT<DT_array>(scope_struct, "array");
   // vec->New(scope_struct, 8, elem_size, scope_struct->thread_id, 2);
@@ -514,6 +540,7 @@ extern "C" DT_array *array_void_NewVec(Scope_Struct *scope_struct, void *first, 
 extern "C" DT_array *array_void_NewVec_Taken(Scope_Struct *scope_struct, void *first, ...) { 
   int elem_size = 8;
 
+  std::cout << "VOID NEW VEC TAKEN " << "\n";
   // DT_array *vec = newT<DT_array>(scope_struct, "array");
   // vec->New(scope_struct, 8, elem_size, scope_struct->thread_id, 2);
   

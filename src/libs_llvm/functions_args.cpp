@@ -981,6 +981,26 @@ void set_functions_args_type() {
 		fn_argnames["array_slice"].push_back("4");
 		fn_argnames["array_slice"].push_back("5");
 		
+		Function_Arg_Types["array_slice_Owned"]["0"] = "Scope_Struct";
+		Function_Arg_Types["array_slice_Owned"]["1"] = "array";
+		Function_Arg_Types["array_slice_Owned"]["2"] = "i16";
+		Function_Arg_Types["array_slice_Owned"]["3"] = "int";
+		Function_Arg_Types["array_slice_Owned"]["4"] = "int";
+		
+		Function_Arg_DataTypes["array_slice_Owned"]["0"] = Data_Tree("Scope_Struct");
+		Data_Tree array_slice_Owned_1 = Data_Tree("array");
+		array_slice_Owned_1.Nested_Data.push_back(Data_Tree("any"));
+		Function_Arg_DataTypes["array_slice_Owned"]["1"] = array_slice_Owned_1;
+		Function_Arg_DataTypes["array_slice_Owned"]["2"] = Data_Tree("i16");
+		Function_Arg_DataTypes["array_slice_Owned"]["3"] = Data_Tree("int");
+		Function_Arg_DataTypes["array_slice_Owned"]["4"] = Data_Tree("int");
+		
+		fn_argnames["array_slice_Owned"].push_back("0");
+		fn_argnames["array_slice_Owned"].push_back("1");
+		fn_argnames["array_slice_Owned"].push_back("2");
+		fn_argnames["array_slice_Owned"].push_back("3");
+		fn_argnames["array_slice_Owned"].push_back("4");
+		
 		Function_Arg_Types["array_pop"]["0"] = "Scope_Struct";
 		Function_Arg_Types["array_pop"]["1"] = "array";
 		

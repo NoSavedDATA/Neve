@@ -163,7 +163,12 @@ Value *i16(Parser_Struct * parser_struct, Function *TheFunction,
 Value *to_int(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV) {
-    const std::string &type = Args[0]->GetDataTree().Type;
+    std::string type = args_type[0].Type;
+    if (type=="layout")
+        type = args_type[0].Nested_Data[0].Type;
+
+    if (in_vec(type, {"float", "double"}))
+        return Builder->CreateFPToSI(ArgsV[0], intTy);
     if(!in_vec(type, {"i8", "i16", "i64", "char"}))
         LogError(parser_struct->line, "Cannot cast " + type + " to int.");
     bool is_signed = type!="char";
@@ -271,6 +276,36 @@ Value *c_free(Parser_Struct * parser_struct, Function *TheFunction,
     return const_int(0);
 }
 
+
+Value *c_pread(Parser_Struct *parser_struct, Function *TheFunction,
+               std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+               Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
+    Value *buf = ArgsV[1];
+    if (args_type[1].Type == "str")
+        buf = Builder->CreateExtractValue(buf, {0});
+
+    Value *offset = ArgsV[3];
+    if (offset->getType()->isIntegerTy(32))
+        offset = Builder->CreateSExt(offset, Builder->getInt64Ty());
+
+    // SEEK_SET = 0
+    callret("lseek", {ArgsV[0], offset, Builder->getInt32(0)});
+    return callret("read", {ArgsV[0], buf, ArgsV[2]});
+}
+Value *c_file_size(Parser_Struct *parser_struct, Function *TheFunction,
+                   std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+                   Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
+    Value *path = ArgsV[0];
+    if (args_type[0].Type == "str")
+        path = Builder->CreateExtractValue(path, {0});
+
+    // O_RDONLY = 0, SEEK_END = 2
+    Value *fd = callret("open", {path, Builder->getInt32(0)});
+    Value *size = callret("lseek", {fd, Builder->getInt64(0), Builder->getInt32(2)});
+    callret("close", {fd});
+
+    return size;
+}
 
 
 Value *c_read(Parser_Struct * parser_struct, Function *TheFunction,

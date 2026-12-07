@@ -1304,13 +1304,17 @@ inline void SetConditionalTake(std::string fn, int memid, std::string identifier
     Builder->CreateStore(const_bool(1), ctaken);
 }
 void SetConditionalTake(std::string fn, std::unique_ptr<ExprAST> &taken) {
+
+    p2t("get ctaken " + fn);
     auto result = taken->GetCtaken();
     if(!result) return;
     Value *ctaken = result.value();
 
-    // p2t("&&&&&&&&&&&&&&& set conditional take " + fn);
-    // call("print_void_ptr", {ctaken});
+    p2t("&&&&&&&&&&&&&&& set conditional take " + fn);
+    call("print_void_ptr", {ctaken});
+    
     Builder->CreateStore(const_bool(1), ctaken);
+    p2t("set ok");
 }
 
 
@@ -2994,11 +2998,18 @@ void BinaryStore(Parser_Struct *parser_struct, int Line, Value *scope_struct, in
 
             Value *vec = Load_Array(parser_struct->fn(), vec_ptr);
 
+            // llvm::Type *idxTy = get_type_from_data(parser_struct,
+            //         dt.Nested_Data[0]);
             llvm::Type *idxTy;
             if (elem_type=="int")
                 idxTy = intTy;
             else if (elem_type=="float") 
                 idxTy = floatTy;
+            else if (elem_type=="bf16")  {
+                LogBlue("AS BF16");
+                idxTy = int16Ty;
+                std::exit(0);
+            }
             else if (elem_type=="bool") 
                 idxTy = boolTy;
             else if (elem_type=="str") 
@@ -3032,7 +3043,8 @@ void BinaryStore(Parser_Struct *parser_struct, int Line, Value *scope_struct, in
             // L_dt.Print();
             // R_dt.Print();
             L_dt = LHS->GetDataTree(true);
-            llvm::Type *Ty = get_type_from_data(parser_struct, Data_Tree(L_dt.Nested_Data[0]));
+            llvm::Type *Ty = get_type_from_data(parser_struct,
+                    L_dt.Nested_Data[0]);
             
             Value *gep = Builder->CreateGEP(Ty, vec_ptr, idx);
             Builder->CreateStore(R, gep);
@@ -3358,27 +3370,27 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                     Args.push_back(get_smem_offset(parser_struct));
                 }
 
-                auto &P = FunctionProtos[Operation];
-                if (P->Args.size()!=Args.size()-1||
-                        begins_with(Operation, "layout_set")) {
-                    LogErrorC(Line, "Unmatched args for " + Operation);
-
-
-                    std::cout << "required: " << "\n";
-                    for(auto &arg : P->Args) {
-                        std::cout << " " << arg << "\n"; 
-                    }
-                    // std::cout << "sent: " << "\n";
-                    // for(auto &arg : Args) {
-                    //     std::cout << " " << arg->GetName() << "\n"; 
-                    // }
-                    std::cout << Args.size() << " / " << P->Args.size() << "\n"; 
-                    print_dt_vec(P->CArgs.dts);
-                    std::cout << "dyn args: " << DynamicArgs.size() << "\n";
-                    std::cout << "is gpu " << (parser_struct->gpu>0) << "\n";
-
-                    std::exit(0);
-                }
+                // auto &P = FunctionProtos[Operation];
+                // if (P->Args.size()!=Args.size()-1||
+                //         begins_with(Operation, "layout_set")) {
+                //     LogErrorC(Line, "Unmatched args for " + Operation);
+                //
+                //
+                //     std::cout << "required: " << "\n";
+                //     for(auto &arg : P->Args) {
+                //         std::cout << " " << arg << "\n"; 
+                //     }
+                //     // std::cout << "sent: " << "\n";
+                //     // for(auto &arg : Args) {
+                //     //     std::cout << " " << arg->GetName() << "\n"; 
+                //     // }
+                //     std::cout << Args.size() << " / " << P->Args.size() << "\n"; 
+                //     print_dt_vec(P->CArgs.dts);
+                //     std::cout << "dyn args: " << DynamicArgs.size() << "\n";
+                //     std::cout << "is gpu " << (parser_struct->gpu>0) << "\n";
+                //
+                //     std::exit(0);
+                // }
 
                 // PtxModule->print(llvm::errs(), nullptr);
                 ret = callret(Operation, Args); 
@@ -4575,7 +4587,7 @@ Value *NewVecExprAST::codegen(Value *scope_struct) {
         value = Values[i]->codegen(scope_struct);
 
 
-        SetConditionalTake(parser_struct->fn(),Values[i]);
+        SetConditionalTake(parser_struct->fn(), Values[i]);
 
         if(!in_vec(type, primary_data_tokens)) {
             std::string copy_fn = type + "_Copy";
@@ -5756,16 +5768,21 @@ std::optional<Value*> ExprAST::GetCtaken() {
     if (!parser_struct)
         return std::nullopt;
     std::string fn = parser_struct->fn();
+    p2t("As expr");
     return SolveCtaken(fn, GetMemId()[0]);
 }
 std::optional<Value*> Nameable::GetCtaken() {
     if (!parser_struct)
         return std::nullopt;
+    p2t("As nameable");
     std::string fn = parser_struct->fn();
 
     if (Depth==1) {
-        if (ctakens_var[fn].count(Name)>0)
+        if (ctakens_var[fn].count(Name)>0) {
+            p2t("get for " +Name);
             return ctakens_var[fn][Name];
+
+        }
     }
     return SolveCtaken(fn, GetMemId()[0]);
 }
@@ -6021,10 +6038,9 @@ Value *NameableIdx::codegen(Value *scope_struct) {
     if(Idx->idx_slice_or_query=="query")
         return callret(compound_type+"_Query", {scope_struct, loaded_var, idx});
 
+    // Slice
     auto &indices = Idx->Idxs;
     if (compound_type=="array") {
-
-
 
         Data_Tree elem_dt = Inner->GetDataTree().Nested_Data[0];
         llvm::Type *elemTy = get_type_from_data(parser_struct, elem_dt); 
@@ -6034,7 +6050,10 @@ Value *NameableIdx::codegen(Value *scope_struct) {
             Value *start = CalcArrayIdx(scope_struct, loaded_var, indices[0].start);
             Value *end = CalcArrayIdx(scope_struct, loaded_var, indices[0].end);
 
-            return callret("array_slice", {scope_struct, loaded_var,\
+            std::string suffix = (Inner->GetIsOwned()>=OM_start_offset)
+                ? "_Owned" : "";
+            return callret("array_slice"+suffix,
+                    {scope_struct, loaded_var,\
                     const_int16(data_name_to_type()[elem_dt.Type]),\
                     start, end});
         }

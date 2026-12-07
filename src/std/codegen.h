@@ -102,8 +102,24 @@ Value *c_open(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string, Data_Tree data_type, std::vector<Data_Tree> &,
                  Value *, std::vector<std::unique_ptr<ExprAST>>&, std::vector<Value*> &);
 Value *c_read(Parser_Struct * parser_struct, Function *TheFunction,
-                 std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
-                 Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>&, std::vector<Value*> &ArgsV);
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>>&,
+                 std::vector<Value*> &ArgsV);
+Value *c_pread(Parser_Struct *parser_struct, Function *TheFunction,
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>>&,
+                 std::vector<Value*> &ArgsV);
+Value *c_file_size(Parser_Struct *parser_struct,
+                 Function *TheFunction,
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>>&,
+                 std::vector<Value*> &ArgsV);
 Value *c_read_int(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>&, std::vector<Value*> &ArgsV);

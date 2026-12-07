@@ -761,7 +761,8 @@ std::unique_ptr<ExprAST> ParseCallExpr(Parser_Struct *parser_struct, std::unique
     return nullptr;
   parser_struct->parse_fn = prev_call_fn;
 
-  auto CompiledArgs = Parse_Compile_Args(parser_struct, class_name);
+  // auto CompiledArgs = Parse_Compile_Args(parser_struct, class_name);
+  CallArgsTy CompiledArgs = CallArgsTy();
 
   std::unique_ptr<NameableCall> call_expr = std::make_unique<NameableCall>(parser_struct, std::move(inner), std::move(*Args), CompiledArgs);
 
@@ -1617,11 +1618,13 @@ std::optional<std::vector<std::unique_ptr<ExprAST>>> Parse_Arguments(Parser_Stru
 
       else if (CurTok==tok_data) {
         getNextToken();
+        // type cast
         if (CurTok=='(') {
           std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct, IdentifierStr, 1);
-          nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
+          nameable->AddNested(
+                  std::make_unique<NameableRoot>(parser_struct));
           Args.push_back(ParseCallExpr(parser_struct, std::move(nameable), class_name, 2));
-        } else 
+        } else // type id
             Args.push_back(std::make_unique<IntExprAST>(data_name_to_type()[IdentifierStr]));
       }
       else if (auto Arg = ParseExpression(parser_struct, class_name, false)) {

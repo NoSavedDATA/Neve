@@ -662,21 +662,22 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
     FunctionAST *fn_ast=nullptr; 
 
 
-    // std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
+    std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
 
     for (auto &tpair : Template_FnAST[fn]) {
         CallArgsTy t_templ = tpair.first;
         CallArgsTy templ = t_templ;
 
         // if (ends_with(fn, "save")||begins_with(fn, "bar")) {
-        //     std::cout << "compare " << fn << ": " << Template_FnAST[fn].size() << "\n";
-        //     print_dt_vec(CArgs.dts);
-        //     print_dt_vec(templ.dts);
+            std::cout << "compare " << fn << ": " << Template_FnAST[fn].size() << "\n";
+            print_dt_vec(CArgs.dts);
+            print_dt_vec(templ.dts);
         // }
 
         if (!CompareDTs(CArgs, templ, true, true))
             continue;
 
+        std::cout << "1 " << "\n";
 
 
         fn_ast = tpair.second;
@@ -700,6 +701,7 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         CArgs.version_str = fn;
 
 
+        std::cout << "2 " << "\n";
 
         // std::cout << "\n\nassign for " << fn << "\n";
         // print_dt_vec(CArgs.dts);
@@ -708,6 +710,7 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         // templ.template_ret.Print();
 
 
+        std::cout << "3 " << "\n";
         if (fn!=base_name) {
             if (function_escapes.count(base_name)) {
                 function_escapes[fn] = function_escapes[base_name];
@@ -731,6 +734,7 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         }
 
         
+        std::cout << "4 " << "\n";
         CArgs.dyn_args = templ.dyn_args;
         FnDynArgs[fn] = templ.dyn_args;
         CArgs.cvalues = cvalues;
@@ -745,28 +749,23 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         *parser_struct->mem_id = OM_start_offset;
         *parser_struct->owned_id = OM_start_offset;
 
+        std::cout << "5 " << "\n";
 
         auto proto = std::make_unique<PrototypeAST>(parser_struct,
                         base_name, fn,
                         CArgs, templ);
 
+        std::cout << "sfn() " << "\n";
 
+        std::cout << "parser_struct " << parser_struct << "\n";
+        std::cout << "parser_struct t " << parser_struct->fnname << "\n";
         fn_ast->parser_struct->sfn(fn);
+        std::cout << "sfn() post" << "\n";
         fn_ast->parser_struct->base_name = base_name;
 
 
 
-
-
-
-            //------------------------------------
-
-
-
-
-
-
-
+        std::cout << "6 " << "\n";
 
 
 
@@ -783,37 +782,7 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
 
 
 
-
-
-
-            //------------------------------------
-
-        
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-            //------------------------------------
-
-
-
-
-
-
-
-
-
-
+        std::cout << "7 " << "\n";
 
 
         generics_fn.push_back({fn_ast, std::move(proto), parser_struct,
@@ -4161,7 +4130,7 @@ void NameableCall::Checks() {
 
 
 
-  if (!in_vec(Callee, {"i8", "i64", "i16"})) {
+  if (!in_vec(Callee, {"i8", "i64", "i16", "int"})) {
       Data_Tree fdt = this->Inner->GetDataTree();
       is_first_citizen = fdt.Type=="Function";
   }

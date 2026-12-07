@@ -1351,6 +1351,13 @@ void Generate_LLVM_Functions() {
 	);
 	TheModule->getOrInsertFunction("array_slice", array_sliceTy);
 
+	FunctionType *array_slice_OwnedTy= FunctionType::get(
+		int8PtrTy,
+		{int8PtrTy, int8PtrTy, Type::getInt16Ty(*TheContext), Type::getInt32Ty(*TheContext), Type::getInt32Ty(*TheContext)},
+		false
+	);
+	TheModule->getOrInsertFunction("array_slice_Owned", array_slice_OwnedTy);
+
 	FunctionType *array_popTy= FunctionType::get(
 		int8PtrTy,
 		{int8PtrTy, int8PtrTy},

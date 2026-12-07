@@ -475,6 +475,10 @@ void build_dicts() {
 
 
 
+
+
+
+
   // c_strlen
   fn_ret_dt["c_strlen"] = Data_Tree("i64");
   Function_Arg_DataTypes["c_strlen"]["0"] = Data_Tree("Scope_Struct");
