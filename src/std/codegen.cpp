@@ -575,6 +575,8 @@ Value *shfl_sync(Parser_Struct *parser_struct, Function *TheFunction,
     return res;
 }
 
+
+
 Value *__bf16_to_float(Parser_Struct *parser_struct,
                        Function *TheFunction,
                        std::string Callee, Data_Tree data_type,
@@ -582,14 +584,7 @@ Value *__bf16_to_float(Parser_Struct *parser_struct,
                        Value *scope_struct,
                        std::vector<std::unique_ptr<ExprAST>> &Args,
                        std::vector<Value*> &ArgsV) {
-
-    Type *i32Ty = Type::getInt32Ty(*TheContext);
-    Type *f32Ty = Type::getFloatTy(*TheContext);
-
-    Value *zext = Builder->CreateZExt(ArgsV[0], i32Ty, "bf16_zext");
-    Value *shifted = Builder->CreateShl(zext, ConstantInt::get(i32Ty, 16), "f32_bits");
-
-    return Builder->CreateBitCast(shifted, f32Ty, "f32");
+    return llvm_bf16_to_float(ArgsV[0]);
 }
 
 Value *__float_to_bf16(Parser_Struct *parser_struct,
@@ -630,6 +625,36 @@ Value *smem_copy16(Parser_Struct *parser_struct, Function *TheFunction,
 
     LoadInst *val = Builder->CreateAlignedLoad(v4i32, src_smem, Align(16));
     return Builder->CreateAlignedStore(val, dst_smem, Align(16));
+}
+
+Value *rsqrt(Parser_Struct *parser_struct, Function *TheFunction,
+               std::string Callee, Data_Tree data_type,
+               std::vector<Data_Tree> &args_type,
+               Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args,
+               std::vector<Value*> &ArgsV) {
+    Value *val = ArgsV[0];
+    Type *ty = get_type_from_data(parser_struct, args_type[0]);
+
+    // Promote integer inputs to float if needed
+    if (args_type[0].IsInteger()) 
+        val = Builder->CreateSIToFP(val, floatTy, "rsqrt_cast");
+
+    bool is_nvptx = TheModule->getTargetTriple().isNVPTX();
+
+    if (is_nvptx) {
+        Intrinsic::ID intr_id = args_type[0].Type=="double"
+            ? Intrinsic::nvvm_rsqrt_approx_d
+            : Intrinsic::nvvm_rsqrt_approx_f;
+
+        Function *rsqrt_fn = Intrinsic::getDeclaration(TheModule.get(), intr_id);
+        return Builder->CreateCall(rsqrt_fn, {val}, "rsqrt");
+    }
+
+    // Portable fallback (CPU / non-NVPTX): 1.0 / sqrt(val)
+    Function *sqrt_fn = Intrinsic::getDeclaration(TheModule.get(), Intrinsic::sqrt, {ty});
+    Value *sqrt_val = Builder->CreateCall(sqrt_fn, {val}, "sqrt_tmp");
+    Value *one = ConstantFP::get(ty, 1.0);
+    return Builder->CreateFDiv(one, sqrt_val, "rsqrt");
 }
 
 Value *cp_async16(Parser_Struct * parser_struct, Function *TheFunction,
@@ -696,6 +721,29 @@ Value *ldmatrix_x4(Parser_Struct * parser_struct, Function *TheFunction,
         Intrinsic::getDeclaration(
             PtxModule.get(),
             Intrinsic::nvvm_ldmatrix_sync_aligned_m8n8_x4_b16, 
+            {PointerType::get(*TheContext, 3)}
+            );
+
+    Value *ret = Builder->CreateCall(ldmatrix, {ArgsV[1]});
+
+    Value *gep_0 = Builder->CreateGEP(intTy, ArgsV[0], const_int(0));
+    Value *gep_1 = Builder->CreateGEP(intTy, ArgsV[0], const_int(1));
+    Value *gep_2 = Builder->CreateGEP(intTy, ArgsV[0], const_int(2));
+    Value *gep_3 = Builder->CreateGEP(intTy, ArgsV[0], const_int(3));
+    Builder->CreateStore(Builder->CreateExtractValue(ret, {0}), gep_0);
+    Builder->CreateStore(Builder->CreateExtractValue(ret, {1}), gep_1);
+    Builder->CreateStore(Builder->CreateExtractValue(ret, {2}), gep_2);
+    Builder->CreateStore(Builder->CreateExtractValue(ret, {3}), gep_3);
+    return const_int(0);
+}
+
+Value *ldmatrix_x4T(Parser_Struct * parser_struct, Function *TheFunction,
+                    std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+                    Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
+    Function *ldmatrix =
+        Intrinsic::getDeclaration(
+            PtxModule.get(),
+            Intrinsic::nvvm_ldmatrix_sync_aligned_m8n8_x4_trans_b16, 
             {PointerType::get(*TheContext, 3)}
             );
 

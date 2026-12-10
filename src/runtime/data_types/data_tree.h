@@ -22,7 +22,7 @@ struct Data_Tree {
 
     bool CompareMap(Data_Tree&) const;
     bool IsTemplate() const;
-    int Compare(Data_Tree) const;
+    int Compare(Data_Tree, bool accept_equivalent=true) const;
     size_t Hash() const;
     void Print(bool break_line=true) const;
     std::string toString() const;

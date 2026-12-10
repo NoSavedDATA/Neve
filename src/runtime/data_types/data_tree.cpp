@@ -67,7 +67,8 @@ std::vector<Data_Tree> Data_Tree::FilterLayoutDims() const {
 
 
 bool Data_Tree::IsPrimary() const {
-    return Nested_Data.size()==0&&!is_buffer&&!is_array&&!is_generic\
+    return Nested_Data.size()==0&&!is_buffer
+                &&!is_array&&!is_generic\
                 &&!in_vec(Type, compound_tokens);
 }
 
@@ -206,7 +207,7 @@ bool Data_Tree::IsFunction() const {
 }
 
 
-int Data_Tree::Compare(Data_Tree other_tree) const {    
+int Data_Tree::Compare(Data_Tree other_tree, bool accept_equivalent) const {    
     int comparisons = 0;
 
     std::string other_type = other_tree.Type;
@@ -242,7 +243,13 @@ int Data_Tree::Compare(Data_Tree other_tree) const {
     if(Type=="vec"&&other_type=="vec")
         return CompareVec(this, other_tree);
 
-
+    if (Type=="layout"&&other_type=="layout") {
+        std::string this_type = Nested_Data[0].Type;
+        std::string other_layout_type = other_tree.Nested_Data[0].Type;
+        return !(accept_equivalent
+                    &&CheckIsEquivalent(this_type, other_layout_type)||
+          !accept_equivalent&&this_type==other_layout_type);
+    }
 
     if (IsBuffered()&&other_tree.IsBuffered())
         return Type!=other_type;
@@ -250,8 +257,12 @@ int Data_Tree::Compare(Data_Tree other_tree) const {
     if(in_vec(Type, primary_data_tokens) && !IsBuffered() \
             && !other_tree.IsBuffered() && \
             in_str(other_type, primary_data_tokens) &&\
-         CheckIsEquivalent(Type, other_type))
+         ((accept_equivalent&&CheckIsEquivalent(Type, other_type))||
+          !accept_equivalent&&Type==other_type)
+         ) {
+
         return 0;
+    }
 
 
 
@@ -293,9 +304,6 @@ int Data_Tree::Compare(Data_Tree other_tree) const {
     if(Nested_Data.size()!=other_tree.Nested_Data.size()){
         if ((Type=="list"&&other_type=="list")&&(Nested_Data.size()>0&&other_tree.Nested_Data.size()==0))
             return comparisons;
-
-        // LogErrorC(-1, "Nested data has different size: " + std::to_string(Nested_Data.size()) + \
-				      // "/" + std::to_string(other_tree.Nested_Data.size()) + ".\n");
         comparisons++;
     } else {
         for(int i=0; i<Nested_Data.size(); ++i)

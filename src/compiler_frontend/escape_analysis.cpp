@@ -343,10 +343,10 @@ void SetToBorrowedRet(Parser_Struct *parser_struct,
         if (FnLastVersion.count(callee)==0)
             FnLastVersion[callee] = 1;
 
-        std::cout << "set to borrowed ret " << callee << "\n";
+        // std::cout << "set to borrowed ret " << callee << "\n";
         callee = GenTemplate(parser_struct, base_callee, CArgs, found);
         callexpr->partialtakes[callee] = partialtakes;
-        std::cout << "\n\t\033[33m<<<<<<<<<<<>>>>>>>>>" << callee << "\033[0m\n\n";
+        // std::cout << "\n\t\033[33m<<<<<<<<<<<>>>>>>>>>" << callee << "\033[0m\n\n";
         
 
         for (auto &body : fn_ast->Body) {

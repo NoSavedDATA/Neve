@@ -57,7 +57,9 @@
 #include "compiler_frontend/modules.h"
 #include "compiler_frontend/ownership/include.h"
 #include "include.h"
+#include "runtime/common/extension_functions.h"
 #include "runtime/compiler_frontend/global_vars.h"
+#include "runtime/data_types/data_tree.h"
 
 
 using namespace llvm;
@@ -199,9 +201,26 @@ void HandleGpuDef() {
             std::string generic_name = (P.IsOperator)
                 ? base_name : fn_name;
 
+            if (begins_with(generic_name, "layout_float_mult")) {
+                std::cout << "\n\n------------------- " << "\n";
+                std::cout << "\n\t\033[32mas mult" << generic_name << "\033[0m\n\n";
+
+                print_dt_vec(FnAST->getProto().CArgs.dts);
+            }
             // LogBlue("PROTO IS Generic " + generic_name);
 
             Template_FnAST[generic_name][FnAST->getProto().CArgs] = FnAST.get();
+            
+            if (begins_with(generic_name, "layout_float_mult")) {
+
+                std::cout << "\n";
+                for(auto &[cargs, _] : Template_FnAST[generic_name]) {
+                    std::cout << "REGISTEREd " << "\n";
+                    print_dt_vec(cargs.dts);
+
+                }
+                std::cout  << "\n\n\n"; 
+            }
             fn_called_gpu.push_back(fn_name);
             FunctionProtos[fn_name] =
               std::make_unique<PrototypeAST>(FnAST->getProto());
@@ -456,6 +475,14 @@ void build_dicts() {
   fn_argnames["llvmln"] = {"0", "1"};
   Function_Required_Arg_Count["llvmln"] = 1;
 
+  // rsqrt
+  function_return_overwrite["rsqrt"] = max_ret_dt;
+  Function_Arg_DataTypes["rsqrt"]["0"] = Data_Tree("Scope_Struct");
+  Function_Arg_DataTypes["rsqrt"]["1"] = Data_Tree("any");
+  fn_argnames["rsqrt"] = {"0", "1"};
+  Function_Required_Arg_Count["rsqrt"] = 2;
+
+
 
   // c_open
   fn_ret_dt["c_open"] = Data_Tree("int");
@@ -627,18 +654,18 @@ void build_dicts() {
   fn_ret_dt["cp_wait_all"] = Data_Tree("void");
   Function_Required_Arg_Count["cp_wait_all"] = 0;
   // ldmatrix_x4
-  // Data_Tree ldmatrix_x4_dt = Data_Tree("int");
-  // ldmatrix_x4_dt.Nested_Data.push_back(Data_Tree("4"));
-  // ldmatrix_x4_dt.is_array = true;
   fn_ret_dt["ldmatrix_x4"] = Data_Tree("any");
   Function_Arg_DataTypes["ldmatrix_x4"]["0"] = Data_Tree("any");
   Function_Arg_DataTypes["ldmatrix_x4"]["1"] = Data_Tree("any");
   Function_Required_Arg_Count["ldmatrix_x4"] = 2;
   fn_argnames["ldmatrix_x4"] = {"0", "1"};
+
+  fn_ret_dt["ldmatrix_x4T"] = Data_Tree("any");
+  Function_Arg_DataTypes["ldmatrix_x4T"]["0"] = Data_Tree("any");
+  Function_Arg_DataTypes["ldmatrix_x4T"]["1"] = Data_Tree("any");
+  Function_Required_Arg_Count["ldmatrix_x4T"] = 2;
+  fn_argnames["ldmatrix_x4T"] = {"0", "1"};
   // ldmatrix_x2
-  // Data_Tree ldmatrix_x2_dt = Data_Tree("int");
-  // ldmatrix_x2_dt.Nested_Data.push_back(Data_Tree("2"));
-  // ldmatrix_x2_dt.is_array = true;
   fn_ret_dt["ldmatrix_x2"] = Data_Tree("any");
   Function_Arg_DataTypes["ldmatrix_x2"]["0"] = Data_Tree("any");
   Function_Arg_DataTypes["ldmatrix_x2"]["1"] = Data_Tree("any");

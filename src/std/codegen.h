@@ -164,6 +164,9 @@ Value *__bf16_to_float(Parser_Struct * parser_struct, Function *TheFunction,
 Value *__float_to_bf16(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
+Value *rsqrt(Parser_Struct * parser_struct, Function *TheFunction,
+                 std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+                 Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
 Value *cp_async16(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
@@ -189,8 +192,17 @@ Value *ldmatrix_x2T(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
 Value *ldmatrix_x4(Parser_Struct * parser_struct, Function *TheFunction,
-                 std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
-                 Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>> &Args, 
+                 std::vector<Value*> &ArgsV);
+Value *ldmatrix_x4T(Parser_Struct * parser_struct, Function *TheFunction,
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>> &Args, 
+                 std::vector<Value*> &ArgsV);
 Value *mma_16x8x16(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV);

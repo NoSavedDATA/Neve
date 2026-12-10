@@ -200,15 +200,20 @@ struct ArgsHasher {
 struct ArgsEqual {
     bool operator()(const CallArgsTy& a,
                     const CallArgsTy& b) const {
+        // std::cout << "COMPARE "  << "\n";
+        // print_dt_vec(a.dts);
+        // print_dt_vec(b.dts);
         if (a.dts.size()!=b.dts.size()||a.has!=b.has)
             return false;
         if (a.template_ret.is_borrow!=b.template_ret.is_borrow)
             return false;
         if (a.self_obj_owned!=b.self_obj_owned)
             return false;
+
         for (int i=0;i<a.dts.size();++i) {
-            if (a.dts[i].Compare(b.dts[i])>0)
+            if (a.dts[i].Compare(b.dts[i],false)>0) {
                 return false;
+            }
             if(a.dts[i].is_own!=b.dts[i].is_own)
                 return false;
             if(a.dts[i].is_borrow!=b.dts[i].is_borrow)
@@ -653,6 +658,7 @@ public:
 class BinaryExprAST : public ExprAST, public OwnedHolder {
   std::string cast_L_to="", cast_R_to="";
   Data_Tree L_dt, R_dt;
+  std::string LType, RType;
 
 public:
   std::string Elements, Operation="", BaseOperation;
@@ -672,6 +678,7 @@ public:
   bool GetNeedGCSafePoint() override;
   FnCompiledValues GetSubmitedCValues();
   void Checks() override;
+  void SetCasts(bool);
   // void SetCValues(Parser_Struct *parser_struct);
   void Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut=false) override;
   void TraversePost(const std::function<void(ExprAST*)>& fn) override;

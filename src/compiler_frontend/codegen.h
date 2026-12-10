@@ -51,6 +51,7 @@ inline void printTy(Value *v) {
 
 
 Value *VoidPtr_toValue(void *vec);
+Value *llvm_bf16_to_float(Value *bf16_val);
 
 Function *getFunction(std::string Name);
 

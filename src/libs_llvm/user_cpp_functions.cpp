@@ -90,6 +90,7 @@ void set_user_functions() {
 	llvm_callee["c_memchr"] = c_memchr;
 	llvm_callee["__bf16_to_float"] = __bf16_to_float;
 	llvm_callee["__float_to_bf16"] = __float_to_bf16;
+	llvm_callee["rsqrt"] = rsqrt;
 	llvm_callee["cp_async16"] = cp_async16;
 	llvm_callee["smem_copy16"] = smem_copy16;
 	llvm_callee["cp_commit_group"] = cp_commit_group;
@@ -99,6 +100,7 @@ void set_user_functions() {
 	llvm_callee["ldmatrix_x2"] = ldmatrix_x2;
 	llvm_callee["ldmatrix_x2T"] = ldmatrix_x2T;
 	llvm_callee["ldmatrix_x4"] = ldmatrix_x4;
+	llvm_callee["ldmatrix_x4T"] = ldmatrix_x4T;
 	llvm_callee["mma_16x8x16"] = mma_16x8x16;
 	llvm_callee["str_set"] = str_set;
 	llvm_callee["printff"] = printff;

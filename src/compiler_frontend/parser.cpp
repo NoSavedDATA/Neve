@@ -1866,8 +1866,7 @@ std::unique_ptr<ExprAST> ParseDataExpr(Parser_Struct *parser_struct, std::string
   bool is_self = false;
   
 
-  if (CurTok==tok_self)
-  {
+  if (CurTok==tok_self) {
     is_self=true; //TODO: set self per VarName instead.
     getNextToken(); // eat self
     getNextToken(); // eat dot

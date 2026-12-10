@@ -185,9 +185,16 @@ extern "C" int prebuild() {
                      {"tensor_float", "tensor"}, {"pinned_tensor_pinned_tensor", "pinned_tensor"},
                      {"pinned_tensor_tensor", "pinned_tensor"}, {"pinned_tensor_float", "pinned_tensor"},
                      {"object_object", "object"}, {"str_object", "object"},
+                     {"bf16_bf16", "bf16"}, 
                      {"tensor_int", "tensor"}, {"int_tensor", "tensor"}, {"str_channel", "str"},
                      {"channel_str", "float"}, {"channel_int", "float"},
                      {"int_channel", "int"}, {"channel_float", "float"}, {"float_channel", "float"}, {"i64_i64", "i64"}};
+
+
+
+
+
+
 
     ops_type_return = {{"int_int_higher", "bool"}, {"int_int_minor", "bool"},
                      {"int_int_equal", "bool"},  {"int_int_different", "bool"},

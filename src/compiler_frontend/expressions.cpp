@@ -351,7 +351,7 @@ bool CompareDTs(std::vector<Data_Tree> l, std::vector<Data_Tree> r, bool accept_
         //     return false;
         if (!MatchLayouts(l[i], r[i], accept_layout))
             return false;
-        if (l[i].Compare(r[i])>0)
+        if (l[i].Compare(r[i],false)>0)
             return false;
     }
     return true;
@@ -386,7 +386,7 @@ bool CompareDTs(CallArgsTy cargs, CallArgsTy rcargs, bool accept_layout=true, bo
         //     return false;
         if (!MatchLayouts(l[i], r[i], accept_layout))
             return false;
-        if (l[i].Compare(r[i])>0)
+        if (l[i].Compare(r[i],false)>0)
             return false;
     }
     return true;
@@ -536,7 +536,7 @@ std::vector<std::tuple<std::string,std::string,Data_Tree>> GetDynamicArgs(
         return {};
 
     int i=0;
-    std::cout << "\nFound" << "\n";
+    std::cout << "\nFound (GetDynamicArgs)" << "\n";
     for (auto &tpair : Template_FnAST[fn]) {
         if (i>3) {
             std::cout << "...\n";
@@ -562,12 +562,12 @@ void GetExprLayoutTiles(
 
     std::vector<std::string> tiles = dt.GetTile();
 
-    if (begins_with(fn, "layout_exp")) {
-        std::cout << "layout exp " << "\n";
-        dt.Print();
-        param_dt.Print();
-        dt.PrintTile();
-    }
+    // if (begins_with(fn, "layout_exp")) {
+    //     std::cout << "layout exp " << "\n";
+    //     dt.Print();
+    //     param_dt.Print();
+    //     dt.PrintTile();
+    // }
 
     int c=0,i=0;
     for(auto &inner_dt : dt.Nested_Data) {
@@ -622,7 +622,6 @@ void GetLayoutTiles(
         if (!CompareDTs(CArgs.dts, templ.dts, true, false))
             continue;
 
-        std::cout << "Layout tiles of " << fn << "\n";
         std::vector<std::string> issued_tiles;
         for (int i=0; i<Types.size(); i++)
             GetExprLayoutTiles(fn, Types[i], templ.dts[i], dyn_args, issued_tiles);
@@ -641,11 +640,13 @@ std::string GetFnVersion(Parser_Struct *parser_struct, std::string fn, CallArgsT
 
     int i=0;
     for (auto cargs : FnVersion[fn]) {
-        // if (begins_with(fn, "layout")) {
+        // if (begins_with(fn, "layout_float_mult")) {
         //     std::cout << "FOUND FOR " << cargs.version_str << "\n";
         //     std::cout << " " << i << " | " << FnVersion[fn].size() << "\n";
         //     print_dt_vec(CArgs.dts);
         //     print_dt_vec(cargs.dts);
+        //     bool eq = CompareDTs(cargs, CArgs, accept_layout, match_owned) && CArgs.cvalues==cargs.cvalues; 
+        //     std::cout << "EQ? " << eq << "\n\n\n";
         // }
         if(CompareDTs(cargs, CArgs, accept_layout, match_owned) && CArgs.cvalues==cargs.cvalues) {
             return cargs.version_str;
@@ -662,22 +663,20 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
     FunctionAST *fn_ast=nullptr; 
 
 
-    std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
+    // std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
 
     for (auto &tpair : Template_FnAST[fn]) {
         CallArgsTy t_templ = tpair.first;
         CallArgsTy templ = t_templ;
 
-        // if (ends_with(fn, "save")||begins_with(fn, "bar")) {
+        if (ends_with(fn, "layout_float_mult")||begins_with(fn, "bar")) {
             std::cout << "compare " << fn << ": " << Template_FnAST[fn].size() << "\n";
             print_dt_vec(CArgs.dts);
             print_dt_vec(templ.dts);
-        // }
+        }
 
         if (!CompareDTs(CArgs, templ, true, true))
             continue;
-
-        std::cout << "1 " << "\n";
 
 
         fn_ast = tpair.second;
@@ -701,7 +700,6 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         CArgs.version_str = fn;
 
 
-        std::cout << "2 " << "\n";
 
         // std::cout << "\n\nassign for " << fn << "\n";
         // print_dt_vec(CArgs.dts);
@@ -710,7 +708,6 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         // templ.template_ret.Print();
 
 
-        std::cout << "3 " << "\n";
         if (fn!=base_name) {
             if (function_escapes.count(base_name)) {
                 function_escapes[fn] = function_escapes[base_name];
@@ -734,7 +731,6 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         }
 
         
-        std::cout << "4 " << "\n";
         CArgs.dyn_args = templ.dyn_args;
         FnDynArgs[fn] = templ.dyn_args;
         CArgs.cvalues = cvalues;
@@ -749,23 +745,17 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
         *parser_struct->mem_id = OM_start_offset;
         *parser_struct->owned_id = OM_start_offset;
 
-        std::cout << "5 " << "\n";
 
         auto proto = std::make_unique<PrototypeAST>(parser_struct,
                         base_name, fn,
                         CArgs, templ);
 
-        std::cout << "sfn() " << "\n";
 
-        std::cout << "parser_struct " << parser_struct << "\n";
-        std::cout << "parser_struct t " << parser_struct->fnname << "\n";
         fn_ast->parser_struct->sfn(fn);
-        std::cout << "sfn() post" << "\n";
         fn_ast->parser_struct->base_name = base_name;
 
 
 
-        std::cout << "6 " << "\n";
 
 
 
@@ -782,7 +772,6 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
 
 
 
-        std::cout << "7 " << "\n";
 
 
         generics_fn.push_back({fn_ast, std::move(proto), parser_struct,
@@ -2041,7 +2030,8 @@ void DataExprAST::Checks() {
         Ownedids.push_back(owned_id);
     } else {
         expr->Checks();
-        int owned_id = expr->GetIsOwned();
+        int owned_id = (data_type.IsFromArena())
+            ? expr->GetIsOwned() : OM_non_obj;
         Ownedids.push_back(owned_id);
         if (owned_id!=OM_non_obj)
             function_owns[parser_struct->fn()][name] = owned_id;
@@ -2063,18 +2053,6 @@ DataExprAST::DataExprAST(
   this->parser_struct = parser_struct;
   Line = parser_struct->line;
   dt_type = "DT_"+data_type.Type;  
-
-  if(data_type.Type=="charv") {      
-      int size;
-      if(this->Notes.size()<1)
-            LogErrorS(Line, "charv requires size argument");
-      if (auto num_expr = dynamic_cast<IntExprAST*>(this->Notes[0].get()))
-            size = num_expr->Val;
-      else
-            LogErrorS(Line, "charv size must be int");
-
-      data_type.Nested_Data.push_back(Data_Tree(std::to_string(size)));
-  }
 }
 
 void DataExprAST::SetMemId() {
@@ -2565,6 +2543,67 @@ FnCompiledValues NameableCall::GetSubmitedCValues() {
 }
 
 
+void BinaryExprAST::SetCasts(bool from_assignment) {
+
+  Elements = LType + "_" + RType;    
+
+  // casts
+  if (Elements=="int_float") {
+    Elements = "float_float"; 
+    cast_L_to="int_to_float";
+  }
+  if (Elements=="bf16_float") {
+    if (Op=='=') {
+        Elements = "bf16_bf16"; 
+        cast_R_to="float_to_bf16";
+    } else {
+        Elements = "float_float"; 
+        cast_L_to="bf16_to_float";
+    }
+  }
+  if (Elements=="float_int") {
+    Elements = "float_float"; 
+  }
+
+  if (LType!=RType&&in_vec(LType, int_types)&&in_vec(RType, int_types)) {
+    //Cast to L int type
+    Elements = LType+"_"+LType;
+    cast_R_to = "to_"+LType;
+  }
+  if (Elements=="float_bf16") {
+    Elements = "float_float"; 
+    cast_R_to="bf16_to_float";
+  }
+  if (Elements=="float_bool") {
+    Elements = "float_float"; 
+    cast_R_to="bool_to_float";
+  }
+  if (Elements=="int_bool") {
+    Elements = "int_int"; 
+    cast_R_to="bool_to_int";
+  }
+
+  if (in_vec(LType, {"str", "charv"})) {
+      if (RType!="int"&&in_vec(RType, int_types)) {
+          cast_R_to="to_int";
+          Elements = LType+"_int";
+      }
+  }
+
+
+  if (Op=='=') {
+    std::string Lnested = (L_dt.Nested_Data.size()>0)
+        ? L_dt.Nested_Data[0].Type : LType;
+    std::string Rnested = (R_dt.Nested_Data.size()>0)
+        ? R_dt.Nested_Data[0].Type : RType;
+    std::string elements = Lnested+"_"+Rnested;
+
+      if (elements=="bf16_float") {
+        cast_R_to="float_to_bf16";
+      }
+
+  }
+}
 
 
 Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
@@ -2573,8 +2612,7 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
   R_dt = RHS->GetDataTree();
 
 
-
-  std::string LType = UnmangleVec(L_dt), RType = UnmangleVec(R_dt);
+  LType = UnmangleVec(L_dt), RType = UnmangleVec(R_dt);
   if(ends_with(LType, "channel"))
     LType = "channel";
   if(ends_with(RType, "channel"))
@@ -2639,36 +2677,9 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
     RType = "buffer_"+RType;
 
   bool has_generic = (L_dt.Type=="layout"||R_dt.Type=="layout");
-  Elements = LType + "_" + RType;    
 
+  SetCasts(from_assignment);
 
-  // casts
-  if (LType!=RType&&in_vec(LType, int_types)&&in_vec(RType, int_types)) {
-    //Cast to L int type
-    Elements = LType+"_"+LType;
-    cast_R_to = "to_"+LType;
-  }
-  if (Elements=="int_float") {
-    Elements = "float_float"; 
-    cast_L_to="int_to_float";
-  }
-  if (Elements=="float_int") {
-    Elements = "float_float"; 
-  }
-  if (Elements=="float_bool") {
-    Elements = "float_float"; 
-    cast_R_to="bool_to_float";
-  }
-  if (Elements=="int_bool") {
-    Elements = "int_int"; 
-    cast_R_to="bool_to_int";
-  }
-  if (in_vec(LType, {"str", "charv"})) {
-      if (RType!="int"&&in_vec(RType, int_types)) {
-          cast_R_to="to_int";
-          Elements = LType+"_int";
-      }
-  }
 
   if (Operation==""||!IsSpecialization)
       Operation = Elements + "_" + operation;
@@ -2709,7 +2720,7 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
     Data_Tree dt = fn_ret_dt[Operation];
     return dt;
   }
-  else if (elements_type_return.count(Elements)>0)
+  else if (elements_type_return.count(Elements)>0) 
     type = elements_type_return[Elements];
   else if (is_store_sugar) {
       if (LType=="layout") {
@@ -2787,6 +2798,11 @@ Data_Tree BinaryExprAST::GetDataTree(bool from_assignment) {
                 return fn_ret_dt[Operation];
             }
           }
+
+          std::cout << "Elements " << Elements << "\n";
+          std::cout << "elements_type_return " << elements_type_return.count(Elements) << "\n";
+
+
           std::cout << "Ldt " << LType << ", " << LHS->GetName() << "\n";
           std::cout << "Rdt " << RType << "\n";
           LogErrorS(Line, "("+parser_struct->fn()+") Operation function " + Operation + " not found.");

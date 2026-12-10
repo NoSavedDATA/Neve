@@ -176,7 +176,7 @@ extern "C" DT_array *array_slice(Scope_Struct *scope_struct, DT_array *vec,\
   else
       elem_size = 8;
 
-  std::cout << "array slice" << "\n";
+  // std::cout << "array slice" << "\n";
   DT_array *new_vec = newT<DT_array>(scope_struct, "array");
   new_vec->New(scope_struct, size, elem_size, scope_struct->thread_id, elem_type);
 
@@ -437,7 +437,7 @@ extern "C" DT_array *array_int_NewVec(Scope_Struct *scope_struct, int first, ...
 
 extern "C" DT_array *array_int_NewVec_Taken(Scope_Struct *scope_struct, int first, ...) { 
   int elem_size = 4;
-  std::cout << "INT NEW VEC TAKEN " << "\n";
+  // std::cout << "INT NEW VEC TAKEN " << "\n";
 
   // DT_array *vec = newT<DT_array>(scope_struct, "array");
   // vec->New(scope_struct, 8, elem_size, scope_struct->thread_id, 2);
@@ -540,7 +540,7 @@ extern "C" DT_array *array_void_NewVec(Scope_Struct *scope_struct, void *first, 
 extern "C" DT_array *array_void_NewVec_Taken(Scope_Struct *scope_struct, void *first, ...) { 
   int elem_size = 8;
 
-  std::cout << "VOID NEW VEC TAKEN " << "\n";
+  // std::cout << "VOID NEW VEC TAKEN " << "\n";
   // DT_array *vec = newT<DT_array>(scope_struct, "array");
   // vec->New(scope_struct, 8, elem_size, scope_struct->thread_id, 2);
   

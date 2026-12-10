@@ -445,8 +445,6 @@ void TransferChecker::HandleCallParams(Parser_Struct* parser_struct, ExprAST *ca
 
 
 
-
-
     if (has_borrow) {
         CArgs.args = param_names;
         CArgs.template_ret = fn_ret_dt[callee];
@@ -555,13 +553,16 @@ void TransferChecker::HandleBinOp(Parser_Struct* parser_struct, BinaryExprAST *b
         return;
 
     int rmemid = binop->RHS->GetMemId()[0];
-    if (rmemid==OM_non_obj)
+    if (rmemid==OM_non_obj) {
+        return;
+    }
+
+    if (binop->LHS->GetDataTree().IsPrimary())
         return;
 
     if (auto *lstmt = dynamic_cast<Nameable*>(binop->LHS.get())) {
         if (lstmt->Depth==1) {
             fn_memid[parser_struct->base_name][lstmt->GetName()] = rmemid;
-            // memid_to_branch[rmemid] = FormatLifetime(binop->BranchId, rmemid);
         } else {
 
             RegisterMove(parser_struct,
@@ -600,7 +601,8 @@ void TransferChecker::HandleNameable(Parser_Struct* parser_struct,
 }
 
 
-void TransferChecker::HandleData(Parser_Struct* parser_struct, DataExprAST *dataexpr,
+void TransferChecker::HandleData(Parser_Struct* parser_struct,
+        DataExprAST *dataexpr,
         std::unordered_map<std::string, int> &seen) {
     dataexpr->SetMemId(memid_to_branch);
 }

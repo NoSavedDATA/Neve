@@ -144,6 +144,26 @@ Value *GlobalStrView(std::string str) {
     return view_val;
 }
 
+Value *llvm_bf16_to_float(Value *bf16_val) {
+    Value *zext = Builder->CreateZExt(bf16_val, intTy, "bf16_zext");
+    Value *shifted = Builder->CreateShl(zext, const_int(16), "f32_bits");
+    return Builder->CreateBitCast(shifted, floatTy, "f32");
+}
+Value *llvm_float_to_bf16(Value *f32_val) {
+    Value *u = Builder->CreateBitCast(f32_val, intTy, "f32_bits");
+    Value *lsb = Builder->CreateAnd(
+        Builder->CreateLShr(u, const_int(16), "bf16_lsb_shift"),
+        const_int(1),
+        "bf16_lsb"
+    );
+    Value *bias = Builder->CreateAdd(const_int(0x7FFF),
+                                lsb, "bf16_bias");
+    Value *rounded = Builder->CreateAdd(u, bias, "bf16_rounded");
+    Value *shifted = Builder->CreateLShr(rounded, const_int(16),
+                                "bf16_shifted");
+    return Builder->CreateTrunc(shifted, Builder->getInt16Ty(), "bf16");
+}
+
 
 Value * VoidPtr_toValue(void *vec) {
   Value* LLVMValue = ConstantInt::get(int64Ty, reinterpret_cast<uint64_t>(vec));
@@ -1305,16 +1325,16 @@ inline void SetConditionalTake(std::string fn, int memid, std::string identifier
 }
 void SetConditionalTake(std::string fn, std::unique_ptr<ExprAST> &taken) {
 
-    p2t("get ctaken " + fn);
+    // p2t("get ctaken " + fn);
     auto result = taken->GetCtaken();
     if(!result) return;
     Value *ctaken = result.value();
 
-    p2t("&&&&&&&&&&&&&&& set conditional take " + fn);
-    call("print_void_ptr", {ctaken});
+    // p2t("&&&&&&&&&&&&&&& set conditional take " + fn);
+    // call("print_void_ptr", {ctaken});
     
     Builder->CreateStore(const_bool(1), ctaken);
-    p2t("set ok");
+    // p2t("set ok");
 }
 
 
@@ -1402,14 +1422,25 @@ Value *DataExprAST::codegen(Value *scope_struct) {
         // float x
         if(in_vec(Type, primary_data_tokens) && !data_type.is_buffer && !(is_self||is_attr)) { 
             if (Type=="bool"&&init_type=="any")
-                initial_value = callret("to_bool", {scope_struct, initial_value}); 
+                initial_value = callret("to_bool",
+                        {scope_struct, initial_value}); 
             if (Type=="int"&&init_type=="any")
-                initial_value = callret("to_int", {scope_struct, initial_value}); 
+                initial_value = callret("to_int",
+                        {scope_struct, initial_value}); 
             if (Type=="float"&&init_type=="any")
-                initial_value = callret("to_float", {scope_struct, initial_value});
-
+                initial_value = callret("to_float",
+                        {scope_struct, initial_value});
+            if (Type=="bf16"&&init_dt.Type=="int") {
+                initial_value = Builder->CreateSIToFP(
+                        initial_value, floatTy, "int_to_float");
+                initial_value = llvm_float_to_bf16(initial_value);
+            }
+            if (Type=="bf16"&&init_dt.Type=="float") {
+                initial_value = llvm_float_to_bf16(initial_value);
+            }
             if (Type=="float"&&init_dt.Type=="int")
-                initial_value = Builder->CreateSIToFP(initial_value, floatTy, "int_to_float");
+                initial_value = Builder->CreateSIToFP(
+                        initial_value, floatTy, "int_to_float");
             if (Type!=init_dt.Type&&in_vec(Type, int_types)&&in_vec(init_dt.Type, int_types))
                 initial_value = Builder->CreateIntCast(initial_value,
                                         get_type_from_data(parser_struct, data_type), true);
@@ -3132,16 +3163,21 @@ void BinaryStore(Parser_Struct *parser_struct, int Line, Value *scope_struct, in
 Value *BinaryExprAST::codegen(Value *scope_struct) {
     // if (parser_struct->gpu!=0)
         Checks();
+    // std::cout << "Binary op: " << parser_struct->fn() << " | " << Operation << "\n";
+    // L_dt.Print();
+    // R_dt.Print();
 
-    // std::cout << parser_struct->fn() << ": " << Operation << "\n";
-
-    if (not ShallCodegen)
-        return ConstantFP::get(*TheContext, APFloat(0.0f));
+    if (!ShallCodegen)
+        return const_float(0);
 
 
     Value *R = RHS->codegen(scope_struct);
     if (cast_R_to=="int_to_float")
         R = Builder->CreateSIToFP(R, floatTy, "lfp");
+    if (cast_R_to=="bf16_to_float")
+        R = llvm_bf16_to_float(R);
+    if (cast_R_to=="float_to_bf16")
+        R = llvm_float_to_bf16(R);
     if (cast_R_to=="bool_to_float")
         R = Builder->CreateUIToFP(R, floatTy, "bool_to_float");
     if (cast_R_to=="bool_to_int")
@@ -3183,13 +3219,20 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
     }
 
     if (cast_L_to=="int_to_float")
-        L = Builder->CreateSIToFP(L, Type::getFloatTy(*TheContext), "lfp");
+        L = Builder->CreateSIToFP(L, floatTy, "lfp");
     if (cast_L_to=="i64_to_int")
         L = Builder->CreateIntCast(L, intTy, true);
+    if (cast_L_to=="bf16_to_float") {
+        // std::cout << "L TO FLOAT " << LHS->GetName() << "\n";
+        L = llvm_bf16_to_float(L);
+        // std::exit(0);
+    }
+    if (cast_L_to=="float_to_bf16")
+        L = llvm_float_to_bf16(L);
 
     if (Operation=="tensor_int_div") {
         Operation = "tensor_float_div";
-        R = Builder->CreateSIToFP(R, Type::getFloatTy(*TheContext), "lfp");
+        R = Builder->CreateSIToFP(R, floatTy, "lfp");
     }
 
     if (CheckIs_CastInt_to_FloatChannel(Operation, LHS->GetDataTree())) {
@@ -3457,6 +3500,28 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                 LogError(Line, "Unimplemented vec op " + Operation);
                 std::exit(0);
         }
+    }
+    else if (Elements=="bf16_bf16") {
+        L = llvm_bf16_to_float(L);
+        R = llvm_bf16_to_float(R);
+        switch (Op) {
+            case '+':
+                ret = Builder->CreateFAdd(L, R, "addtmp");
+                break;
+            case '-':
+                ret = Builder->CreateFSub(L, R, "addtmp");
+                break;
+            case '*':
+                ret = Builder->CreateFMul(L, R, "addtmp");
+                break;
+            case '/':
+                ret = Builder->CreateFDiv(L, R, "addtmp");
+                break;
+            default:
+                LogError(Line, "Unimplemented vec op " + Operation);
+                std::exit(0);
+        }
+        ret = llvm_float_to_bf16(ret);
     }
     else if (Elements=="float_float") {
         switch (Op) {
@@ -5768,18 +5833,15 @@ std::optional<Value*> ExprAST::GetCtaken() {
     if (!parser_struct)
         return std::nullopt;
     std::string fn = parser_struct->fn();
-    p2t("As expr");
     return SolveCtaken(fn, GetMemId()[0]);
 }
 std::optional<Value*> Nameable::GetCtaken() {
     if (!parser_struct)
         return std::nullopt;
-    p2t("As nameable");
     std::string fn = parser_struct->fn();
 
     if (Depth==1) {
         if (ctakens_var[fn].count(Name)>0) {
-            p2t("get for " +Name);
             return ctakens_var[fn][Name];
 
         }

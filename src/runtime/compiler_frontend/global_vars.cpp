@@ -89,6 +89,7 @@ std::unordered_map<std::string, int> gpu_ffi = {{"shfl_sync", 1},
         {"smem_copy16", 1}, {"__bf16_to_float",1},
         {"cp_wait_group", 1}, {"cp_commit_group", 1},
         {"ldmatrix_x4", 1}, {"ldmatrix_x2", 1}, {"mma_16x8x16", 1},
+        {"ldmatrix_x4T", 2},
         {"printff", 1}, {"ldmatrix_x2T", 1}};
 
 std::vector<std::string> data_tokens = {"int", "bool", "str", "str_vec", "float_vec",
