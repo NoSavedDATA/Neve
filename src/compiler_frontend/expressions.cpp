@@ -1997,6 +1997,9 @@ void DataExprAST::Checks() {
     ExprAST *Init = this->VarNames[i].second.get();
 
     Data_Tree init_dt = Init->GetDataTree();
+    if (init_dt.Type=="layout")
+        if (auto *stmt = dynamic_cast<NameableIdx*>(Init))
+            init_dt = stmt->GetLayoutDT(init_dt);
     std::string init_type = init_dt.Type;
 
     Check_Is_Compatible_Data_Type(data_type, init_dt, parser_struct, Line);
@@ -2565,6 +2568,11 @@ void BinaryExprAST::SetCasts(bool from_assignment) {
     Elements = "float_float"; 
   }
 
+  if (Elements=="bf16_int") {
+    Elements = "bf16_bf16"; 
+    cast_R_to = "int_to_bf16";
+  }
+
   if (LType!=RType&&in_vec(LType, int_types)&&in_vec(RType, int_types)) {
     //Cast to L int type
     Elements = LType+"_"+LType;
@@ -2601,7 +2609,6 @@ void BinaryExprAST::SetCasts(bool from_assignment) {
       if (elements=="bf16_float") {
         cast_R_to="float_to_bf16";
       }
-
   }
 }
 

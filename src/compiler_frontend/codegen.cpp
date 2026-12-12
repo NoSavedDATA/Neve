@@ -164,6 +164,14 @@ Value *llvm_float_to_bf16(Value *f32_val) {
     return Builder->CreateTrunc(shifted, Builder->getInt16Ty(), "bf16");
 }
 
+Value *llvm_int_to_bf16(Value *int_val, bool is_signed = true) {
+    Value *f32_val = is_signed
+        ? Builder->CreateSIToFP(int_val, floatTy, "int_to_f32")
+        : Builder->CreateUIToFP(int_val, floatTy, "uint_to_f32");
+    return llvm_float_to_bf16(f32_val);
+}
+
+
 
 Value * VoidPtr_toValue(void *vec) {
   Value* LLVMValue = ConstantInt::get(int64Ty, reinterpret_cast<uint64_t>(vec));
@@ -1393,6 +1401,9 @@ Value *DataExprAST::codegen(Value *scope_struct) {
 
         Value *initial_value = Init->codegen(scope_struct);
         Data_Tree init_dt = Init->GetDataTree();
+        if (init_dt.Type=="layout")
+            if (auto *stmt = dynamic_cast<NameableIdx*>(Init))
+                init_dt = stmt->GetLayoutDT(init_dt);
         std::string init_type = init_dt.Type;
 
 
@@ -1435,8 +1446,13 @@ Value *DataExprAST::codegen(Value *scope_struct) {
                         initial_value, floatTy, "int_to_float");
                 initial_value = llvm_float_to_bf16(initial_value);
             }
+            if (Type=="float"&&init_dt.Type=="bf16") {
+                initial_value = llvm_bf16_to_float(initial_value);
+            }
             if (Type=="bf16"&&init_dt.Type=="float") {
                 initial_value = llvm_float_to_bf16(initial_value);
+                std::cout << "TO FLOAT " << "\n";
+                std::exit(0);
             }
             if (Type=="float"&&init_dt.Type=="int")
                 initial_value = Builder->CreateSIToFP(
@@ -2703,6 +2719,10 @@ void BinaryStore(Parser_Struct *parser_struct, int Line, Value *scope_struct, in
     std::string fn = parser_struct->fn();
 
 
+
+
+
+
     Value *Val;
     bool from_channel_op=false;
     if (Op==tok_arrow) { 
@@ -3178,6 +3198,8 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
         R = llvm_bf16_to_float(R);
     if (cast_R_to=="float_to_bf16")
         R = llvm_float_to_bf16(R);
+    if (cast_R_to=="int_to_bf16")
+        R = llvm_int_to_bf16(R);
     if (cast_R_to=="bool_to_float")
         R = Builder->CreateUIToFP(R, floatTy, "bool_to_float");
     if (cast_R_to=="bool_to_int")
@@ -3222,6 +3244,8 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
         L = Builder->CreateSIToFP(L, floatTy, "lfp");
     if (cast_L_to=="i64_to_int")
         L = Builder->CreateIntCast(L, intTy, true);
+    if (cast_L_to=="int_to_bf16")
+        L = llvm_int_to_bf16(L);
     if (cast_L_to=="bf16_to_float") {
         // std::cout << "L TO FLOAT " << LHS->GetName() << "\n";
         L = llvm_bf16_to_float(L);
@@ -3504,24 +3528,62 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
     else if (Elements=="bf16_bf16") {
         L = llvm_bf16_to_float(L);
         R = llvm_bf16_to_float(R);
+        bool cast_back=true;
         switch (Op) {
             case '+':
                 ret = Builder->CreateFAdd(L, R, "addtmp");
                 break;
+            case ':':
+                ret = L;
+                break;
+            case tok_space:
+                ret = R;
+                break;
             case '-':
-                ret = Builder->CreateFSub(L, R, "addtmp");
+                ret = Builder->CreateFSub(L, R, "subtmp");
                 break;
             case '*':
-                ret = Builder->CreateFMul(L, R, "addtmp");
+                ret = Builder->CreateFMul(L, R, "multmp");
                 break;
             case '/':
-                ret = Builder->CreateFDiv(L, R, "addtmp");
+                ret = Builder->CreateFDiv(L, R, "divtmp");
+                break;
+            case '%':
+                ret = Builder->CreateFRem(L, R, "remtmp");
+                break;
+            case tok_int_div:
+                ret = LogErrorV(Line, "GOTCHA");
+                break;
+            case '<':
+                ret = Builder->CreateFCmpULT(L, R, "cmptmp");
+                cast_back=false;
+                break;
+            case '>':
+                ret = Builder->CreateFCmpULT(R, L, "cmptmp");
+                cast_back=false;
+                break;
+            case tok_equal:
+                ret = Builder->CreateFCmpUEQ(L, R, "cmptmp");
+                cast_back=false;
+                break;
+            case tok_diff:
+                ret = Builder->CreateFCmpUNE(L, R, "cmptmp");
+                cast_back=false;
+                break;
+            case tok_minor_eq:
+                ret = Builder->CreateFCmpULE(L, R, "cmptmp");  // less or equal
+                cast_back=false;
+                break;
+            case tok_higher_eq:
+                ret = Builder->CreateFCmpUGE(L, R, "cmptmp");  // greater or equal
+                cast_back=false;
                 break;
             default:
-                LogError(Line, "Unimplemented vec op " + Operation);
+                LogError(Line, "Unimplemented float op " + Operation);
                 std::exit(0);
         }
-        ret = llvm_float_to_bf16(ret);
+        if (cast_back)
+            ret = llvm_float_to_bf16(ret);
     }
     else if (Elements=="float_float") {
         switch (Op) {
@@ -3686,6 +3748,17 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
         // std::cout << "SUGAR" << "\n";
         // LHS->GetDataTree(true).Print();
         // R_dt.Print();
+        
+        if (LType=="bf16"&&R_dt.Type=="float")
+            ret = llvm_float_to_bf16(ret);
+
+        if (LType=="layout") {
+            if (LHS->GetDataTree(true).Nested_Data[0].Type=="bf16" &&R_dt.Type=="float") {
+                ret = llvm_float_to_bf16(ret);
+                std::cout << "CAST IT " << "\n";
+                std::exit(0);
+            }
+        }
         BinaryStore(parser_struct, Line, scope_struct,
                     '=', Operation, LHS, LHS,
                     ret, LHS->GetDataTree(true), L_dt);
@@ -5797,6 +5870,11 @@ Value *Nameable::codegen(Value *scope_struct) {
             Value *smem_size = callret("smem_size_fn", {scope_struct});
             function_values[fn]["smem_size"] = smem_size;
             return smem_size;
+        }
+        if (Name=="sm_count") {
+            Value *sm_count = callret("sm_count_fn", {scope_struct});
+            function_values[fn]["sm_count"] = sm_count;
+            return sm_count;
         }
         if (parser_struct->cvalues.ints.count(Name)>0)
             return const_int(parser_struct->cvalues.ints[Name]);

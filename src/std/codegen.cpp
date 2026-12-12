@@ -917,7 +917,8 @@ Value *max(Parser_Struct * parser_struct, Function *TheFunction,
 
 
 Value *llvmexp(Parser_Struct *parser_struct, Function *TheFunction,
-           std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+           std::string Callee, Data_Tree data_type,
+           std::vector<Data_Tree> &args_type,
            Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
     std::string type = args_type[0].Type;
     Value *x = ArgsV[0];
@@ -932,11 +933,11 @@ Value *llvmexp(Parser_Struct *parser_struct, Function *TheFunction,
         Function *exp2Fn = Intrinsic::getDeclaration(CurModule, Intrinsic::exp2, {fTy});
         return Builder->CreateCall(exp2Fn, {scaled}, "exp_tmp");
     }
-    if (in_vec(type, int_types)) {
+    else if (in_vec(type, int_types)) {
         Value *fx = Builder->CreateSIToFP(x, Type::getFloatTy(*TheContext), "itofp");
         Function *expFn = Intrinsic::getDeclaration(CurModule, Intrinsic::exp, {fx->getType()});
         return Builder->CreateCall(expFn, {fx}, "exp_tmp");
-    }
+    } 
 
     std::string fn = "exp_" + type;
     if (auto *F = CurModule->getFunction(fn))

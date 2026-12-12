@@ -807,19 +807,20 @@ const std::string& FunctionAST::getName() const {
 
 
 void SetKernelVars(std::string function_name) {
-    FunctionCallee tid_x =
-    PtxModule->getOrInsertFunction(
-        "llvm.nvvm.read.ptx.sreg.tid.x",
-        Builder->getInt32Ty());
+    FunctionCallee tid_x = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.tid.x", Builder->getInt32Ty());
+    FunctionCallee tid_y = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.tid.y", Builder->getInt32Ty());
+    FunctionCallee tid_z = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.tid.z", Builder->getInt32Ty());
 
-    FunctionCallee ctaid_x =
-        PtxModule->getOrInsertFunction(
-            "llvm.nvvm.read.ptx.sreg.ctaid.x",
-            Builder->getInt32Ty());
-    FunctionCallee ctaid_y =
-        PtxModule->getOrInsertFunction(
-            "llvm.nvvm.read.ptx.sreg.ctaid.y",
-            Builder->getInt32Ty());
+    FunctionCallee ctaid_x = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.ctaid.x", Builder->getInt32Ty());
+    FunctionCallee ctaid_y = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.ctaid.y", Builder->getInt32Ty());
+    FunctionCallee ctaid_z = PtxModule->getOrInsertFunction(
+        "llvm.nvvm.read.ptx.sreg.ctaid.z", Builder->getInt32Ty());
+
     FunctionCallee ntid_x = PtxModule->getOrInsertFunction(
         "llvm.nvvm.read.ptx.sreg.ntid.x", Builder->getInt32Ty());
     FunctionCallee ntid_y = PtxModule->getOrInsertFunction(
@@ -834,23 +835,27 @@ void SetKernelVars(std::string function_name) {
     Value *total_threads = Builder->CreateMul(Builder->CreateMul(bdim_x, bdim_y), bdim_z);
     Value *num_warps     = Builder->CreateUDiv(Builder->CreateAdd(total_threads, const_int(31)), const_int(32));
 
+    Value *tid   = Builder->CreateCall(tid_x);
+    Value *tid_y_val = Builder->CreateCall(tid_y);
+    Value *tid_z_val = Builder->CreateCall(tid_z);
 
+    Value *bid   = Builder->CreateCall(ctaid_x);
+    Value *bid_y = Builder->CreateCall(ctaid_y);
+    Value *bid_z = Builder->CreateCall(ctaid_z);
 
+    Value *warp  = Builder->CreateUDiv(tid, const_int(32));
+    Value *lane  = Builder->CreateURem(tid, const_int(32));
 
-    Value *tid  = Builder->CreateCall(tid_x);
-    Value *bid  = Builder->CreateCall(ctaid_x);
-    Value *bid_y= Builder->CreateCall(ctaid_y);
-
-    Value *warp  = Builder->CreateSDiv(tid, const_int(32));
-    Value *lane  = Builder->CreateSRem(tid, const_int(32));
-
-    function_values[function_name]["tN"] = total_threads;
-    function_values[function_name]["tx"] = tid;
-    function_values[function_name]["bx"] = bid;
-    function_values[function_name]["by"] = bid_y;
-    function_values[function_name]["warp"] = warp;
+    function_values[function_name]["tN"]    = total_threads;
+    function_values[function_name]["tx"]    = tid;
+    function_values[function_name]["ty"]    = tid_y_val;
+    function_values[function_name]["tz"]    = tid_z_val;
+    function_values[function_name]["bx"]    = bid;
+    function_values[function_name]["by"]    = bid_y;
+    function_values[function_name]["bz"]    = bid_z;
+    function_values[function_name]["warp"]  = warp;
     function_values[function_name]["warps"] = num_warps;
-    function_values[function_name]["lane"] = lane;
+    function_values[function_name]["lane"]  = lane;
 }
 
 
