@@ -964,9 +964,14 @@ Value *llvmln(Parser_Struct *parser_struct, Function *TheFunction,
         return Builder->CreateFMul(lg2Val, ln2, "ln_tmp");
     };
 
-    if (type == "float") {
-        return emitPtxLnF32(x);
+
+    if (type == "bf16") {
+        Value *ret = emitPtxLnF32(llvm_bf16_to_float(x));
+        return llvm_float_to_bf16(ret); 
     }
+
+    if (type == "float")
+        return emitPtxLnF32(x);
     if (in_vec(type, int_types)) {
         Value *fx = Builder->CreateSIToFP(x, Type::getFloatTy(*TheContext), "itofp");
         return emitPtxLnF32(fx);

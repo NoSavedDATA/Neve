@@ -52,6 +52,7 @@ inline void printTy(Value *v) {
 
 Value *VoidPtr_toValue(void *vec);
 Value *llvm_bf16_to_float(Value *bf16_val);
+Value *llvm_float_to_bf16(Value *f32_val);
 
 Function *getFunction(std::string Name);
 
@@ -101,3 +102,92 @@ void Set_Pointer_Stack(Value *scope_struct, std::string function_name, std::stri
 Value *Load_Stack(Value *scope_struct, const std::string &function_name, const std::string &var_name, const std::string &type);
 
 
+
+
+template <typename BodyFn>
+void SkipNullValue(
+        Value *scope_struct,
+        Value *ptr,
+        Function *TheFunction,
+        BodyFn &&emit_body) {
+
+    Value *nullPtr = ConstantPointerNull::get(
+                cast<PointerType>(int8PtrTy)
+            );
+    BasicBlock *okBB = BasicBlock::Create(*TheContext, "foreach.cond", TheFunction);
+    BasicBlock *AfterBB  = BasicBlock::Create(*TheContext, "foreach.loop", TheFunction);
+
+    Builder->CreateCondBr(
+                Builder->CreateICmpEQ(ptr, nullPtr),
+                AfterBB, okBB
+            );
+    
+    Builder->SetInsertPoint(okBB);
+
+    emit_body();
+
+    Builder->CreateBr(AfterBB);
+    Builder->SetInsertPoint(AfterBB);
+}
+
+
+template <typename SkipPred,
+         typename BodyFn,
+         typename AfterFn = void(*)(Value*)>
+void EmitArrayForEach(
+    Value *scope_struct,
+    const Data_Tree &dt,
+    Value *ptr,
+    SkipPred &&should_skip,
+    BodyFn &&emit_body,
+    AfterFn &&emit_after = [](Value *) {}
+) {
+    const Data_Tree &inner_dt = dt.Nested_Data[0];
+    if (should_skip(inner_dt))
+        return;
+
+    Function *TheFunction = Builder->GetInsertBlock()->getParent();
+    Value *nullPtr = ConstantPointerNull::get(cast<PointerType>(int8PtrTy));
+
+    Value *array_ptr = Builder->CreateLoad(
+        int8PtrTy,
+        Builder->CreateStructGEP(struct_types["array"], ptr, 3)
+    );
+    Value *array_size_gep = Builder->CreateStructGEP(struct_types["array"], ptr, 0);
+    Value *array_size = Builder->CreateLoad(intTy, array_size_gep);
+    Value *previous_obj = get_scope_obj(scope_struct);
+
+    BasicBlock *CurBB   = Builder->GetInsertBlock();
+    BasicBlock *CondBB  = BasicBlock::Create(*TheContext, "foreach.cond", TheFunction);
+    BasicBlock *LoopBB  = BasicBlock::Create(*TheContext, "foreach.body", TheFunction);
+    BasicBlock *AfterBB = BasicBlock::Create(*TheContext, "foreach.after", TheFunction);
+
+    Builder->CreateCondBr(Builder->CreateICmpEQ(array_ptr, nullPtr), AfterBB, CondBB);
+
+    Builder->SetInsertPoint(CondBB);
+    PHINode *loop_var = Builder->CreatePHI(intTy, 2);
+    loop_var->addIncoming(const_int(0), CurBB);
+    Builder->CreateCondBr(Builder->CreateICmpSLT(loop_var, array_size), LoopBB, AfterBB);
+
+    Builder->SetInsertPoint(LoopBB);
+    Value *elem = Builder->CreateLoad(
+        int8PtrTy,
+        Builder->CreateInBoundsGEP(int8PtrTy, array_ptr, loop_var)
+    );
+
+    // p2t("arr");
+    // call("print_void_ptr", {ptr});
+    // p2t("elem");
+    // call("print_void_ptr", {elem});
+
+
+    emit_body(elem, loop_var, inner_dt);
+
+    Value *next_val = Builder->CreateAdd(loop_var, const_int(1));
+    loop_var->addIncoming(next_val, Builder->GetInsertBlock());
+    Builder->CreateBr(CondBB);
+
+    Builder->SetInsertPoint(AfterBB);
+    set_scope_obj(scope_struct, previous_obj);
+    emit_after(array_size_gep);
+}

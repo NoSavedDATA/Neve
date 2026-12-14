@@ -816,7 +816,7 @@ class NameableCall : public Nameable, public OwnedHolder, public ArgsBasedExpr {
 };
 
 
-class NameableIdx : public Nameable {
+class NameableIdx : public Nameable, public OwnedHolder {
   public:
   std::unique_ptr<IndexExprAST> Idx;
   bool IsAppend=false, IsBracket=false, IsTile=false;

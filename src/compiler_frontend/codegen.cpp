@@ -440,7 +440,10 @@ Value *CalcArrayIdx(Value *scope_struct, Value *vec, std::unique_ptr<ExprAST> &i
     return idx->codegen(scope_struct);
 }
 
-Value *Idx_Calc_Codegen(Parser_Struct *parser_struct, int Line, std::string name, std::string type, Value *vec, std::unique_ptr<IndexExprAST> &idxs, Data_Tree dt, Value *scope_struct, bool is_bracket=false) {
+Value *Idx_Calc_Codegen(Parser_Struct *parser_struct,
+        int Line, std::string name, std::string type,
+        Value *vec, std::unique_ptr<IndexExprAST> &idxs,
+        Data_Tree dt, Value *scope_struct, bool is_bracket=false) {
   auto &indices = idxs->Idxs;
   if (type=="layout") {
 
@@ -455,6 +458,9 @@ Value *Idx_Calc_Codegen(Parser_Struct *parser_struct, int Line, std::string name
         for (int i=0; i<indices.size(); ++i) {
             Value *stride = strides[j++];
             Value *idx = indices[i].start->codegen(scope_struct);
+            std::string idx_type = indices[i].start->GetDataTree().Type;
+            if (idx_type=="float")
+                idx = Builder->CreateFPToSI(idx, intTy);
             offset = Builder->CreateAdd(offset,
                             Builder->CreateMul(stride, idx));
         }
@@ -463,6 +469,9 @@ Value *Idx_Calc_Codegen(Parser_Struct *parser_struct, int Line, std::string name
         for (int i=indices.size()-1; i>=0; --i) {
             Value *stride = strides[strides.size() - j++];
             Value *idx = indices[i].start->codegen(scope_struct);
+            std::string idx_type = indices[i].start->GetDataTree().Type;
+            if (idx_type=="float")
+                idx = Builder->CreateFPToSI(idx, intTy);
             offset = Builder->CreateAdd(offset,
                             Builder->CreateMul(stride, idx));
         }
@@ -474,10 +483,14 @@ Value *Idx_Calc_Codegen(Parser_Struct *parser_struct, int Line, std::string name
   if (!has_slice(indices)) {
     if (type=="array")
         return CalcArrayIdx(scope_struct, vec, first);
+    std::string type = first->GetDataTree().Type; 
     
-    if (first->GetDataTree().Type=="str")
+    if (type=="str")
         idxs->idx_slice_or_query = "query";
-    return first->codegen(scope_struct); 
+    Value *first_idx = first->codegen(scope_struct); 
+    if (type=="float")
+        first_idx = Builder->CreateFPToSI(first_idx, intTy);
+    return first_idx;
   }
   return const_int(0);
 }
@@ -2151,23 +2164,31 @@ void ForEachExprAST::codegen_1obj(Value *scope_struct,
 
     StructType *st = struct_types["class_"+obj_type]; 
     std::vector<std::string> nested;
+    std::vector<std::tuple<std::string,Data_Tree>> nested_array;
 
     for(auto &attr : ClassAttrsName[obj_type]) {
-        std::string type = data_typeVars[obj_type][attr].Type;
-
+        auto dt = data_typeVars[obj_type][attr];
+        std::string type = dt.Type;
 
         if (ClassHasAttr(type, Type))
             nested.push_back(attr);
+        if (type=="array")
+            if (ClassHasAttr(dt.Nested_Data[0].Type, Type))
+                nested_array.push_back({attr, dt});
         
         if (type==Type) {
             int attr_idx = ClassAttrs[obj_type][attr];
             cur_attr = Builder->CreateStructGEP(st, obj_ptr, attr_idx);
             cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
 
-            function_values[parser_struct->fn()][VarName] = cur_attr;
-            function_values[parser_struct->fn()]["attr_name"] = GlobalStrView(full_name+"."+attr);
-            for(auto &body : Body)
-                body->codegen(scope_struct);
+            SkipNullValue(scope_struct,cur_attr,TheFunction,
+                [&]() {
+
+                function_values[parser_struct->fn()][VarName] = cur_attr;
+                function_values[parser_struct->fn()]["attr_name"] = GlobalStrView(full_name+"."+attr);
+                for(auto &body : Body)
+                    body->codegen(scope_struct);
+            });
         }
     }
 
@@ -2178,23 +2199,34 @@ void ForEachExprAST::codegen_1obj(Value *scope_struct,
         cur_attr = Builder->CreateStructGEP(st, obj_ptr, attr_idx);
         cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
 
-        BasicBlock *okBB = BasicBlock::Create(*TheContext, "foreach.cond", TheFunction);
-        BasicBlock *AfterBB  = BasicBlock::Create(*TheContext, "foreach.loop", TheFunction);
+        SkipNullValue(scope_struct,cur_attr,TheFunction,
+            [&]() {
+                codegen_1obj(scope_struct, cur_attr, attr_type,
+                        full_name+"."+attr_type,
+                        nullPtr, TheFunction);
+            });
 
+    }
 
-        Builder->CreateCondBr(
-                Builder->CreateICmpEQ(cur_attr, nullPtr),
-                AfterBB, okBB
-                );
-        
-        Builder->SetInsertPoint(okBB);
+    for(auto &[attr, dt] : nested_array) {
+        std::string attr_type = dt.Type;
+        int attr_idx = ClassAttrs[obj_type][attr];
 
-        codegen_1obj(scope_struct, cur_attr, attr_type,
-                full_name+"."+attr_type,
-                nullPtr, TheFunction);
+        cur_attr = Builder->CreateStructGEP(st, obj_ptr, attr_idx);
+        cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
 
-        Builder->CreateBr(AfterBB);
-        Builder->SetInsertPoint(AfterBB);
+        EmitArrayForEach(
+            scope_struct, dt, cur_attr,
+            [](const Data_Tree &inner_dt) {return false;}, // return cond
+            [&](Value *elem, Value *idx, const Data_Tree &inner_dt) {
+                SkipNullValue(scope_struct,elem,TheFunction,
+                    [&]() {
+                    codegen_1obj(scope_struct, elem, inner_dt.Type,
+                            full_name+"."+attr_type, // todo: concat idx
+                            nullPtr, TheFunction);});
+            }
+        );
+
     }
 }
 
@@ -5742,8 +5774,12 @@ void DispatchOwnedFree(std::string base_fn, std::string fn, Value *memV, int mem
             parent_stmt->RegisterOwned(fn, dt, memid, memV);
         }
 
+        if (auto *parent_stmt = dynamic_cast<NameableIdx*>(parent)) {
+            parent_stmt->RegisterOwned(fn, dt, memid, memV);
+        }
 
         if (auto *parent_stmt = dynamic_cast<RetExprAST*>(parent)) {
+            // SKIP
             // parent_stmt->RegisterOwned(dt, memid, memV);
         }
 
@@ -6206,10 +6242,26 @@ Value *NameableIdx::codegen(Value *scope_struct) {
     }
 
     std::string idx_fn = compound_type + "_Idx";
-    if (TheModule->getFunction(idx_fn))
-        return callret(idx_fn, {scope_struct, loaded_var, idx});
+    if (TheModule->getFunction(idx_fn)) {
 
-    LogError(Line, "Could not handle idx expression for " + compound_type);
+        p2t("return idx fn " + idx_fn);
+        call("print_void_ptr", {loaded_var});
+        call("print_void_ptr", {idx});
+        Value *previous_obj = swap_scope_obj(scope_struct, loaded_var); 
+        Value *val = callret(idx_fn, {scope_struct, idx}); 
+        set_scope_obj(scope_struct, previous_obj);
+        ClearOwned(scope_struct, parser_struct->fn(), parser_struct->base_name);
+        return val;
+    }
+
+    LogError(Line, "Could not handle idx expression for " + compound_type + ".\n\nIt could work with a " + idx_fn + "("+compound_type+", int) function");
+
+
+  // if (llvm_callee.count(Callee)>0) {
+  //   std::vector<Value*> ArgsV_slice(ArgsV.begin()+1, ArgsV.end()); // skip ctx
+  //   ret = llvm_callee[Callee](parser_struct, TheFunction, Callee, data_type, ArgTypes,
+  //                             scope_struct, Args, ArgsV_slice);
+  // }
 }
 
 
@@ -6418,7 +6470,6 @@ Value *NameableCall::codegen_tile(Value *scope_struct) {
 
 
 
-
 void ArrayClearOwned(Value *scope_struct, Data_Tree &dt, Value *ptr,
             bool from_obj) {  
     Data_Tree inner_dt = dt.Nested_Data[0];
@@ -6452,7 +6503,6 @@ void ArrayClearOwned(Value *scope_struct, Data_Tree &dt, Value *ptr,
     
 
     Builder->CreateCondBr(Builder->CreateICmpEQ(array_ptr, nullPtr), AfterBB, CondBB);
-    // Builder->CreateBr(CondBB);
 
     Builder->SetInsertPoint(CondBB);
 
@@ -6476,14 +6526,8 @@ void ArrayClearOwned(Value *scope_struct, Data_Tree &dt, Value *ptr,
             );
 
     Disown(scope_struct, inner_dt, elem);
-    // p2t("array clear: " + inner_dt.Type);
-    // call("print_void_ptr", {array_ptr});
-    // call("print_void_ptr", {elem});
-    // call("print_int", {loop_var});
-    // call("print_int", {array_size});
     
     if(!inner_dt.IsComposite()) {
-        // p2t("array free " + inner_dt.Type);
         call("free", {elem});
     }
 
@@ -6495,6 +6539,8 @@ void ArrayClearOwned(Value *scope_struct, Data_Tree &dt, Value *ptr,
     set_scope_obj(scope_struct, previous_obj);
     Builder->CreateStore(const_int(0), array_size_gep);
 }
+
+
 
 inline void ArrayClear(Value *scope_struct, Nameable *expr, bool is_view) {  
     if (expr->GetIsOwned()==OM_non_obj||is_view)

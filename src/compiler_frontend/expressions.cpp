@@ -664,6 +664,7 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
 
 
     // std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
+    // std::cout << " " << Template_FnAST.count(fn)<< "\n";
 
     for (auto &tpair : Template_FnAST[fn]) {
         CallArgsTy t_templ = tpair.first;
@@ -3593,8 +3594,6 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
 
 
 
-
-
     version = SetFnVersion(this->Name, CArgs, overwrite);
     if (version!=0)
         this->Name += "_"+std::to_string(version);
@@ -3757,8 +3756,20 @@ Data_Tree NameableIdx::GetDataTree(bool from_assignment) {
       return Data_Tree("char");
  
   if(Idx_Fn_Return.count(compound_type+"_Idx")) {
-    Data_Tree idx_data_tree = Data_Tree(Idx_Fn_Return[compound_type+"_Idx"]);
+    LogBlue("HAS RETURN " + compound_type + "_Idx");
+    std::exit(0);
     return Data_Tree(Idx_Fn_Return[compound_type+"_Idx"]);
+  }
+
+
+  if(fn_ret_dt.count(compound_type+"_Idx")) {
+    FunctionChecks(compound_type+"_Idx");
+
+
+    LogBlue(compound_type + "_Idx return:");
+    fn_ret_dt[compound_type+"_Idx"].Print();
+
+    return fn_ret_dt[compound_type+"_Idx"];
   }
   
   auto &indices = Idx->Idxs;
