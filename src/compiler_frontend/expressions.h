@@ -627,12 +627,31 @@ class OwnedHolder {
     // std::vector<std::tuple<Data_Tree, int, Value*>> OwnedToClear;
     virtual ~OwnedHolder() = default;
   public:
-    virtual void ClearOwned(Value*, std::string, std::string);
+    virtual void ClearOwned(Value*, Parser_Struct*, std::string, std::string);
     virtual void RegisterOwned(std::string, Data_Tree, int, Value*);
 };
   
   
   
+
+class LoopInterface {
+  public:
+    std::vector<std::string> assigned_vars, changed_vars;
+    std::map<std::string, Value *> old_function_values;
+    std::vector<std::unique_ptr<ExprAST>> Body;
+    std::map<std::string,PHINode*> function_phi_values;
+    std::unordered_map<std::string,int> pre_memid;
+    // std::unordered_map<std::string,std::vector<std::tuple<Data_Tree, int, Value*>>> OwnedToClear;
+    explicit LoopInterface(std::vector<std::unique_ptr<ExprAST>> Body)
+      : Body(std::move(Body)) {}
+    virtual ~LoopInterface() = default;
+  public:
+    virtual void GetEntryPHIs(Value*,std::string,std::string,
+            BasicBlock*);
+
+    virtual void GetLoopEntryMemId(Value *scope_struct);
+};
+
   
 
 
@@ -1026,11 +1045,10 @@ class IfExprAST : public ExprAST, public OwnedHolder {
 
   
 /// ForExprAST - Expression class for for.
-class ForExprAST : public ExprAST, public OwnedHolder {
+class ForExprAST : public ExprAST, public LoopInterface, public OwnedHolder {
   public:
     std::string VarName;
     std::unique_ptr<ExprAST> Start, End, Step;
-    std::vector<std::unique_ptr<ExprAST>> Body;
     ForExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Start,
               std::unique_ptr<ExprAST> End, std::unique_ptr<ExprAST> Step,
               std::vector<std::unique_ptr<ExprAST>> Body,
@@ -1045,12 +1063,11 @@ class ForExprAST : public ExprAST, public OwnedHolder {
 };
 
 /// ForExprAST - Expression class for for.
-class ForInExprAST : public ExprAST, public OwnedHolder {
+class ForInExprAST : public ExprAST, public LoopInterface, public OwnedHolder {
   std::string VarName;
   std::unique_ptr<ExprAST> Vec;
 
   public:
-    std::vector<std::unique_ptr<ExprAST>> Body;
     ForInExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Vec,
               std::vector<std::unique_ptr<ExprAST>> Body,
               Parser_Struct *,
@@ -1088,11 +1105,10 @@ class ForEachExprAST : public ExprAST, public OwnedHolder {
 
 
 /// WhileExprAST - Expression class for while.
-class WhileExprAST : public ExprAST, public OwnedHolder {
+class WhileExprAST : public ExprAST, public LoopInterface, public OwnedHolder {
   std::unique_ptr<ExprAST> Cond;
 
   public:
-    std::vector<std::unique_ptr<ExprAST>> Body;
     WhileExprAST(std::unique_ptr<ExprAST> Cond,
             std::vector<std::unique_ptr<ExprAST>> Body,
             Parser_Struct *,

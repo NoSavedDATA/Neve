@@ -1261,9 +1261,9 @@ Function *FunctionAST::codegen() {
             Builder->CreateRet(nullValue);
         }
     }
-    // if (TheFunction->getName().starts_with("foo"))
     // if (TheFunction->getName()=="foo")
-        // TheFunction->print(llvm::errs());
+    // if (TheFunction->getName().starts_with("Transformer_forw"))
+    //     TheFunction->print(llvm::errs());
 
 
     // print_allBB();

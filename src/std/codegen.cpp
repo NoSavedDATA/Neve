@@ -1116,6 +1116,16 @@ void print_gpu(Parser_Struct * parser_struct, Function *TheFunction,
 }
 
 
+Value *printmemid(Parser_Struct * parser_struct, Function *TheFunction,
+        std::string Callee, Data_Tree data_type,
+        std::vector<Data_Tree> &args_type,
+        Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value*> &ArgsV) {
+
+    p2t(Args[0]->Name + " memid:");
+    call("print_int", {const_int(Args[0]->GetMemId()[0])});
+
+    return const_int(0);
+}
 
 Value *print(Parser_Struct * parser_struct, Function *TheFunction,
         std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,

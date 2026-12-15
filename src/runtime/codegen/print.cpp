@@ -10,7 +10,8 @@ extern "C" void print_void_ptr(void *x) {
     std::cout << "--->GOT void*: " << x << ".\n";
 }
 extern "C" float print_void_ptrC(Scope_Struct *scope_struct, void *x) {
-    std::cout << "--->GOT void*: " << x << ".\n";
+    // std::cout << "--->GOT void*: " << x << ".\n";
+    std::cout << "(void*) " << x << "\n";
     return 0;
 }
 

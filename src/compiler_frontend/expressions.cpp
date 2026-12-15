@@ -258,7 +258,7 @@ bool ExprAST::GetIsList() {
 
 
 
-void ExprTieBranch(Parser_Struct *parser_struct,
+void SetCstmtParent(Parser_Struct *parser_struct,
         std::vector<std::unique_ptr<ExprAST>> &Body,
         int branchid) {
     for (auto &body : Body) {
@@ -3217,8 +3217,8 @@ IfExprAST::IfExprAST(Parser_Struct *parser_struct,
   }
 
 
-  ExprTieBranch(parser_struct, this->Then, control_stmt_id);
-  ExprTieBranch(parser_struct, this->Else, control_stmt_id);
+  SetCstmtParent(parser_struct, this->Then, control_stmt_id);
+  SetCstmtParent(parser_struct, this->Else, control_stmt_id);
 }
   
   
@@ -3229,7 +3229,7 @@ ForExprAST::ForExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Star
           Parser_Struct *parser_struct,
           uint64_t scope_depth, uint64_t control_stmt_id)
     : VarName(VarName), Start(std::move(Start)), End(std::move(End)),
-      Step(std::move(Step)), Body(std::move(Body)) {
+      Step(std::move(Step)), LoopInterface(std::move(Body)) {
     this->parser_struct = parser_struct;
     Line = parser_struct->line;
 
@@ -3241,8 +3241,6 @@ ForExprAST::ForExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Star
   fn_conditional_stmt[parser_struct->fn()][control_stmt_id] = this;
   fn_loop_stmt[parser_struct->fn()][control_stmt_id] = this;
 
-
-
   for (auto &body : this->Body) {
       if (body->BranchId.IsCstmtSkip())
           continue;
@@ -3251,7 +3249,7 @@ ForExprAST::ForExprAST(const std::string &VarName, std::unique_ptr<ExprAST> Star
       });
   }
 
-  ExprTieBranch(parser_struct, this->Body, control_stmt_id);
+  SetCstmtParent(parser_struct, this->Body, control_stmt_id);
 }
 
   
@@ -3262,11 +3260,13 @@ ForInExprAST::ForInExprAST(const std::string &VarName,
           std::vector<std::unique_ptr<ExprAST>> Body, 
           Parser_Struct *parser_struct,
           uint64_t scope_depth, uint64_t control_stmt_id)
-    : VarName(VarName), Vec(std::move(Vec)), Body(std::move(Body)) {
-    this->parser_struct = parser_struct;
-    Line = parser_struct->line;
-    this->data_type = data_type;
-    typeVars[parser_struct->fn()][VarName] = "foreach_control_var";
+    : VarName(VarName), Vec(std::move(Vec)),
+      LoopInterface(std::move(Body)) {
+
+  this->parser_struct = parser_struct;
+  Line = parser_struct->line;
+  this->data_type = data_type;
+  typeVars[parser_struct->fn()][VarName] = "foreach_control_var";
 
   this->Vec->Parent = this;
   uint64_t depth = scope_depth+1;
@@ -3284,7 +3284,7 @@ ForInExprAST::ForInExprAST(const std::string &VarName,
       });
   }
 
-  ExprTieBranch(parser_struct, this->Body, control_stmt_id);
+  SetCstmtParent(parser_struct, this->Body, control_stmt_id);
 }
 
 
@@ -3315,7 +3315,7 @@ ForEachExprAST::ForEachExprAST(const std::string &Type,
       });
   }
 
-  ExprTieBranch(parser_struct, this->Body, control_stmt_id);
+  SetCstmtParent(parser_struct, this->Body, control_stmt_id);
 }
 
 void MainExprAST::Checks() {
@@ -3334,7 +3334,7 @@ void WhileExprAST::Checks() {
   /// WhileExprAST - Expression class for while.
 WhileExprAST::WhileExprAST(std::unique_ptr<ExprAST> Cond, std::vector<std::unique_ptr<ExprAST>> Body, Parser_Struct *parser_struct,
         uint64_t scope_depth, uint64_t control_stmt_id)
-  : Cond(std::move(Cond)), Body(std::move(Body)) {
+  : Cond(std::move(Cond)), LoopInterface(std::move(Body)) {
     this->parser_struct = parser_struct;
     Line = parser_struct->line;
 
@@ -3351,7 +3351,7 @@ WhileExprAST::WhileExprAST(std::unique_ptr<ExprAST> Cond, std::vector<std::uniqu
         ExprSetBranch(node, BranchId);
       });
   }
-  ExprTieBranch(parser_struct, this->Body, control_stmt_id);
+  SetCstmtParent(parser_struct, this->Body, control_stmt_id);
 }
 
 BreakExprAST::BreakExprAST() {}
@@ -4331,8 +4331,9 @@ void NameableCall::Checks() {
                                dyn_types, found, false);
   GetLayoutTiles(Callee, Types, CArgs, DynamicArgs);
 
-  // if (MemId==OM_non_obj)
-  MemId = (*parser_struct->mem_id)++;
+
+  MemId = (Callee!="printmemid")
+      ? (*parser_struct->mem_id)++ : 0;
 
   fn_memid_to_dt[parser_struct->fn()][MemId] = GetDataTree();
   fn_memid_to_expr[parser_struct->base_name][MemId] = this;

@@ -1,7 +1,28 @@
 #include "disown.h"
 
 
-void OwnedHolder::RegisterOwned(std::string fn, Data_Tree dt, int memid, Value *v) {
+void OwnedHolder::RegisterOwned(std::string fn, Data_Tree dt,
+                                int memid, Value *v) {
+
+    // std::cout << "register: " << fn << " | " << memid << "\n";
+
+    // if (auto *parent_stmt = dynamic_cast<NameableCall*>(this)) {
+    //     std::cout << "Register " <<  memid <<" to call " << parent_stmt->Callee << "\n";
+    // }
+    // if (auto *parent_stmt = dynamic_cast<BinaryExprAST*>(this)) {
+    // }
+    // if (auto *parent_stmt = dynamic_cast<ForExprAST*>(this)) {
+    //     std::cout << "Register " <<  memid <<" to forexpr " << "\n";
+    // }
+    // if (auto *parent_stmt = dynamic_cast<ForInExprAST*>(this)) {
+    // }
+    // if (auto *parent_stmt = dynamic_cast<ForEachExprAST*>(this)) {
+    // }
+    // if (auto *parent_stmt = dynamic_cast<IfExprAST*>(this)) {
+    // }
+    // if (auto *parent_stmt = dynamic_cast<NameableIdx*>(this)) {
+    // }
+
     OwnedToClear[fn].push_back({dt, memid, v});
 }
 
@@ -110,10 +131,17 @@ void Disown(Value *scope_struct, Data_Tree &dt, Value *ptr, bool is_view) {
     }
 }
 
-void OwnedHolder::ClearOwned(Value *scope_struct, std::string fn,
+void OwnedHolder::ClearOwned(Value *scope_struct,
+                             Parser_Struct *parser_struct, std::string fn,
                              std::string base_fn) {
-    if (OwnedToClear.size()==0)
+    if (OwnedToClear.size()==0) {
+        // if (dynamic_cast<ForExprAST*>(this))
+        //     p2t("FOR SKIP ----------- " + fn);
+        // if (auto *stmt = dynamic_cast<NameableCall*>(this)) {
+        //     p2t("Call SKIP ----------- " + fn + "| " + stmt->Callee);
+        // }
         return;
+    }
     // p2t("clear owneds: " + std::to_string(OwnedToClear.size()));
     // std::cout << "\n\n------\n";
     // if (auto *op_stmt = dynamic_cast<BinaryExprAST*>(this)) {
@@ -139,9 +167,6 @@ void OwnedHolder::ClearOwned(Value *scope_struct, std::string fn,
         // BasicBlock *AfterBB, *DisownBB, *created_okBB;
         BasicBlock *AfterBB, *DisownBB;
         Function *TheFunction = Builder->GetInsertBlock()->getParent();
-
-
-
 
 
         if (is_conditional) {
