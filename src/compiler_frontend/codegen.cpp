@@ -1174,12 +1174,13 @@ void Set_Pointer_Stack(Value *scope_struct, Parser_Struct *parser_struct, std::s
 }
 
 
-inline std::vector<Value *> Codegen_Argument_List(Parser_Struct *parser_struct, int Line,
-                                                  std::vector<Value *> ArgsV,
-                                                  std::vector<std::unique_ptr<ExprAST>> &Args,
-                                                  std::vector<Data_Tree> &ArgTypes,
-                                                  Value *scope_struct, std::string fn_name,
-                                                  bool is_nsk_fn, int arg_offset=1) {
+inline std::vector<Value *> Codegen_Argument_List(
+              Parser_Struct *parser_struct, int Line,
+              std::vector<Value *> ArgsV,
+              std::vector<std::unique_ptr<ExprAST>> &Args,
+              std::vector<Data_Tree> &ArgTypes,
+              Value *scope_struct, std::string fn_name,
+              bool is_nsk_fn, int arg_offset=1) {
   // -- Required Arguments -- //
 
   // std::cout << "arg list " << fn_name << "\n";
@@ -3737,6 +3738,7 @@ Value *UnaryExprAST::codegen(Value *scope_struct) {
 
     std::string operand_type = Operand->GetDataTree().Type;
     if (Opcode=='-') {
+        std::string opposite_fn = op_dt.Type + "_opposite";
         if (op_dt.Type=="int") {
             if (auto *int_stmt = dynamic_cast<IntExprAST*>(Operand.get())) {
                 if (int_stmt->IsInf)
@@ -3744,13 +3746,16 @@ Value *UnaryExprAST::codegen(Value *scope_struct) {
             }
             return Builder->CreateMul(const_int(-1), OperandV, "multmp");
         }
-        if (op_dt.Type=="float") {
+        else if (op_dt.Type=="float") {
             if (auto *float_stmt = dynamic_cast<NumberExprAST*>(Operand.get())) {
                 if (float_stmt->IsInf)
                     return const_float(std::numeric_limits<float>::lowest());
             }
-            return Builder->CreateMul(const_float(-1), OperandV, "multmp");
-        }
+            return Builder->CreateFMul(const_float(-1), OperandV, "multmp");
+        } else if (IsOppositeFn) {
+            return callret(opposite_fn, {scope_struct,OperandV});
+        } else
+            LogErrorS(Line, "Failed to find function " + opposite_fn);
     }
 
 

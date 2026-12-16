@@ -661,11 +661,13 @@ class UnaryExprAST : public ExprAST {
 public:
   int Opcode;
   std::unique_ptr<ExprAST> Operand;
+  bool IsOppositeFn=false;
   UnaryExprAST(int Opcode, std::unique_ptr<ExprAST> Operand, Parser_Struct *);
 
   Value *codegen(Value *scope_struct) override;
   bool GetNeedGCSafePoint() override;
   Data_Tree GetDataTree(bool from_assignment=false) override;
+  void Checks() override;
   void Traverse(const std::function<void(ExprAST*)>& fn, bool if_cut=false) override;
   void TraversePost(const std::function<void(ExprAST*)>& fn) override;
   int GetIsOwned() override;

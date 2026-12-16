@@ -2472,7 +2472,15 @@ Data_Tree UnaryExprAST::GetDataTree(bool from_assignment) {
     return Operand->GetDataTree();
 }
 
+void UnaryExprAST::Checks() {
+    auto op_dt = Operand->GetDataTree();
+    std::string opposite_fn = op_dt.Type + "_opposite";
 
+    if (fn_ret_dt.count(opposite_fn)) {
+        FunctionChecks(opposite_fn);
+        IsOppositeFn=true;
+    }
+}
 
   /// UnaryExprAST - Expression class for a unary operator.
 UnaryExprAST::UnaryExprAST(int Opcode, std::unique_ptr<ExprAST> Operand, Parser_Struct *parser_struct)

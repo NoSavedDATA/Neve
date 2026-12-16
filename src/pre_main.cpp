@@ -636,6 +636,14 @@ void build_dicts() {
   fn_argnames["smem_copy16"] = {"0", "1"};
   Function_Required_Arg_Count["smem_copy16"] = 2;
 
+
+  // atomicAdd
+  fn_ret_dt["atomicAdd"] = Data_Tree("void");
+  Function_Arg_DataTypes["atomicAdd"]["0"] = Data_Tree("any");
+  Function_Arg_DataTypes["atomicAdd"]["1"] = Data_Tree("any");
+  fn_argnames["atomicAdd"] = {"0", "1"};
+  Function_Required_Arg_Count["atomicAdd"] = 2;
+
   // cp_async16
   fn_ret_dt["cp_async16"] = Data_Tree("void");
   Function_Arg_DataTypes["cp_async16"]["0"] = Data_Tree("any");

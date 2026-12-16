@@ -656,6 +656,46 @@ Value *rsqrt(Parser_Struct *parser_struct, Function *TheFunction,
     Value *one = ConstantFP::get(ty, 1.0);
     return Builder->CreateFDiv(one, sqrt_val, "rsqrt");
 }
+Value *threadfence(Parser_Struct *parser_struct, Function *TheFunction,
+                   std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
+                   Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value *> &ArgsV) {
+    Function *fence = Intrinsic::getDeclaration(
+        PtxModule.get(),
+        Intrinsic::nvvm_membar_gl);
+
+    return Builder->CreateCall(fence, {});
+}
+
+Value *atomicAdd(Parser_Struct *parser_struct, Function *TheFunction,
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>> &Args,
+                 std::vector<Value *> &ArgsV) {
+    Value *ptr = ArgsV[0];
+    Value *val = ArgsV[1];
+    
+    std::string ptr_type = args_type[0].Type;
+    std::string y_type = args_type[1].Type;
+
+    if (ptr_type=="float"&&y_type=="bf16")
+        val = llvm_bf16_to_float(val);
+
+    AtomicRMWInst::BinOp op = ptr_type=="float"
+        ? AtomicRMWInst::FAdd
+        : AtomicRMWInst::Add;
+
+    Align align(PtxModule->getDataLayout().getTypeAllocSize(val->getType()));
+
+    return Builder->CreateAtomicRMW(
+        op,
+        ptr,
+        val,
+        MaybeAlign(align),
+        AtomicOrdering::Monotonic
+    );
+}
+
 
 Value *cp_async16(Parser_Struct * parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
