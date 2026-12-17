@@ -890,13 +890,6 @@ void check_scope_struct_sweep(Function *TheFunction, Value *scope_struct, const 
   Value *GC_size_alloc_ptr = Builder->CreateStructGEP(struct_types["GC"], GC, 1, "GC_allocations_ptr");
   Value *GC_size_alloc = Builder->CreateLoad(Type::getInt64Ty(*TheContext), GC_size_alloc_ptr, "GC_allocations");
 
-  // // Compare GC_allocations > 1000
-  // Value *cmp_alloc = Builder->CreateICmpSGT(
-  //     GC_allocations,
-  //     ConstantInt::get(Type::getInt32Ty(*TheContext), 1000),
-  //     "cmp_alloc"
-  // );
-  // Compare GC_size_alloc > 10000
 
   Value *cmp_size = Builder->CreateICmpUGT(  // unsigned since uint64_t
       GC_size_alloc,
@@ -3744,14 +3737,14 @@ Value *UnaryExprAST::codegen(Value *scope_struct) {
                 if (int_stmt->IsInf)
                     return const_int(std::numeric_limits<int32_t>::min());
             }
-            return Builder->CreateMul(const_int(-1), OperandV, "multmp");
+            return Builder->CreateNeg(OperandV, "negtmp");
         }
         else if (op_dt.Type=="float") {
             if (auto *float_stmt = dynamic_cast<NumberExprAST*>(Operand.get())) {
                 if (float_stmt->IsInf)
                     return const_float(std::numeric_limits<float>::lowest());
             }
-            return Builder->CreateFMul(const_float(-1), OperandV, "multmp");
+            return Builder->CreateFNeg(OperandV, "negftmp");
         } else if (IsOppositeFn) {
             return callret(opposite_fn, {scope_struct,OperandV});
         } else
@@ -3775,6 +3768,7 @@ Value *UnaryExprAST::codegen(Value *scope_struct) {
 
     if (Opcode==';')
         return OperandV;
+
 
 
     Function *F = getFunction(std::string("unary") + std::to_string(Opcode));
@@ -5056,10 +5050,6 @@ void PrototypeAST::CheckSmem(std::vector<llvm::Type *> &types) {
 
     if (parser_struct->gpu==2) {
         Args.push_back("smem_offset");
-        // std::cout << "Name: " << Name << "\n";
-        // for(auto &arg : Args) {
-        //     std::cout << "arg " << arg << "\n";
-        // }
     }
 }
 
@@ -5471,6 +5461,10 @@ Value *LayoutExprAST::codegen_smem(Value *scope_struct, std::vector<Value*> &str
 
     int elem_size = data_name_to_size[dt.Nested_Data[0].Type];
     size = Builder->CreateMul(size, const_int(elem_size));
+
+    // // keep it 16 B aligned
+    // size = Builder->CreateAdd(size, const_int(15));
+    // size = Builder->CreateAnd(size, const_int(~15));
 
     llvm::Type *smemTy = ArrayType::get(int8Ty, 0);
     Value *base_smem = get_smem();

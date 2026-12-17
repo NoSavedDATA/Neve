@@ -865,6 +865,7 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
 
   // FunctionProtos[Proto->getName()] = std::move(Proto);
   std::string function_name = P.getName();
+  std::string base_name = P.BaseName;
 
 
   std::string fn_name = function_name;
@@ -896,18 +897,26 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
             cast<PointerType>(int8PtrTy)
         );
 
-  int args_count = P.Args.size();
+
+  int smem_arg_offset = (P.got_smem) ? 1 : 0;
+
+  int args_count = P.Args.size()+smem_arg_offset; // +1 for smem
   auto it = TheFunction->arg_begin();
     if (begins_with(function_name, "layout_set"))
         LogBlue("fn: " + function_name);
   for (int i=0; i<args_count; ++i, ++it) {
         llvm::Argument &Arg = *it;
+        
 
         std::string arg_name = Arg.getName().str();
-        function_values[function_name][arg_name] = &Arg;
+        // if (arg_name=="smem_offset") {
+        //     LogBlue("GOT SMEM: " + fn_name);
+        // } else 
+        //     std::cout << "arg " << fn_name << " : " << arg_name << "\n";
+        function_values[fn_name][arg_name] = &Arg;
 
         if (Fn_Compiled_Values[fn_name].layouts.count(arg_name))
-            data_typeVars[function_name][arg_name] = Fn_Compiled_Values[fn_name].layouts[arg_name]; 
+            data_typeVars[fn_name][arg_name] = Fn_Compiled_Values[fn_name].layouts[arg_name]; 
         if (begins_with(function_name, "layout_set"))
             LogBlue("    Arg: " + arg_name);
   }

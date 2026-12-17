@@ -460,6 +460,22 @@ void build_dicts() {
   Function_Required_Arg_Count["max"] = 2;
 
 
+  // sin
+  function_return_overwrite["llvmsin"] = max_ret_dt;
+  Function_Arg_DataTypes["llvmsin"]["0"] = Data_Tree("Scope_Struct");
+  Function_Arg_DataTypes["llvmsin"]["1"] = Data_Tree("any");
+  fn_argnames["llvmsin"] = {"0", "1"};
+  Function_Required_Arg_Count["llvmsin"] = 1;
+
+
+  // cos
+  function_return_overwrite["llvmcos"] = max_ret_dt;
+  Function_Arg_DataTypes["llvmcos"]["0"] = Data_Tree("Scope_Struct");
+  Function_Arg_DataTypes["llvmcos"]["1"] = Data_Tree("any");
+  fn_argnames["llvmcos"] = {"0", "1"};
+  Function_Required_Arg_Count["llvmcos"] = 1;
+
+
   // exp
   function_return_overwrite["llvmexp"] = max_ret_dt;
   Function_Arg_DataTypes["llvmexp"]["0"] = Data_Tree("Scope_Struct");

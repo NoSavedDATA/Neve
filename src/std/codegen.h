@@ -243,3 +243,21 @@ Value *atomicAdd(Parser_Struct *parser_struct, Function *TheFunction,
 Value *threadfence(Parser_Struct *parser_struct, Function *TheFunction,
                  std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
                  Value *scope_struct, std::vector<std::unique_ptr<ExprAST>> &Args, std::vector<Value *> &ArgsV);
+Value *threadfence(Parser_Struct *parser_struct, Function *TheFunction,
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>> &Args,
+                 std::vector<Value *> &ArgsV);
+Value *llvmcos(Parser_Struct *parser_struct, Function *TheFunction,
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>> &Args,
+                 std::vector<Value *> &ArgsV);
+Value *llvmsin(Parser_Struct *parser_struct, Function *TheFunction,
+                 std::string Callee, Data_Tree data_type,
+                 std::vector<Data_Tree> &args_type,
+                 Value *scope_struct,
+                 std::vector<std::unique_ptr<ExprAST>> &Args,
+                 std::vector<Value *> &ArgsV);

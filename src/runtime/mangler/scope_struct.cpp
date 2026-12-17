@@ -242,6 +242,8 @@ extern "C" float scope_struct_print(Scope_Struct *scope_struct) {
 extern "C" void scope_struct_Sweep(Scope_Struct *scope_struct) {
     GC *gc = scope_struct->gc;
     // std::cout << "sweep: " << scope_struct << " - / - " << gc << ".\n";
+
+    LogErrorC(-1, "BAD SWEEP");
     // scope_struct->Print_Stack();
     // std::cout << "sweep check: " << gc->allocations << "/" << gc->size_occupied << ".\n";
     //

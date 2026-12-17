@@ -254,6 +254,7 @@ struct GC {
     GC_Arena *arena;
     DT_array_retire *retired_arr=nullptr;
     DT_node_retire *retired_nodes=nullptr;
+    std::mutex sweep_mtx;
 
     // std::array<Thread_State*, MAX_THREADS> states{};
     std::mutex states_mutex;
@@ -290,6 +291,8 @@ struct GC {
         
         void *ptr = arena->Allocate(spans, obj_class, type_id, tid, mark_bit);
         if(ptr==nullptr) {
+            // LogErrorC(-1, "ARENA FULL PRE");
+
             Sweep(scope_struct);
             ptr = arena->Allocate(spans, obj_class, type_id, tid, mark_bit);
             if (ptr==nullptr) {

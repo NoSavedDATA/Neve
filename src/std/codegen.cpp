@@ -987,6 +987,71 @@ Value *llvmexp(Parser_Struct *parser_struct, Function *TheFunction,
     return const_int(0);
 }
 
+Value *llvmcos(Parser_Struct *parser_struct, Function *TheFunction,
+           std::string Callee, Data_Tree data_type,
+           std::vector<Data_Tree> &args_type,
+           Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
+    std::string type = args_type[0].Type;
+    Value *x = ArgsV[0];
+    if (type == "layout")
+        type = args_type[0].Nested_Data[0].Type;
+
+    if (type == "float") {
+        Type *fTy = x->getType();
+        Function *cosFn = Intrinsic::getDeclaration(CurModule, Intrinsic::cos, {fTy});
+        CallInst *call = Builder->CreateCall(cosFn, {x}, "cos_tmp");
+        call->setHasApproxFunc(true);
+        return call;
+    }
+    else if (in_vec(type, int_types)) {
+        Value *fx = Builder->CreateSIToFP(x, Type::getFloatTy(*TheContext), "itofp");
+        Function *cosFn = Intrinsic::getDeclaration(CurModule, Intrinsic::cos, {fx->getType()});
+        CallInst *call = Builder->CreateCall(cosFn, {fx}, "cos_tmp");
+        call->setHasApproxFunc(true);
+        return call;
+    }
+
+    std::string fn = "cos_" + type;
+    if (auto *F = CurModule->getFunction(fn))
+        return callret(fn, {scope_struct, x});
+
+    LogErrorC(parser_struct->line, "Could not handle cos op for: " + type);
+    return const_int(0);
+}
+
+Value *llvmsin(Parser_Struct *parser_struct, Function *TheFunction,
+           std::string Callee, Data_Tree data_type,
+           std::vector<Data_Tree> &args_type,
+           Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {
+    std::string type = args_type[0].Type;
+    Value *x = ArgsV[0];
+    if (type == "layout")
+        type = args_type[0].Nested_Data[0].Type;
+
+    if (type == "float") {
+        Type *fTy = x->getType();
+        Function *sinFn = Intrinsic::getDeclaration(CurModule, Intrinsic::sin, {fTy});
+        CallInst *call = Builder->CreateCall(sinFn, {x}, "sin_tmp");
+        call->setHasApproxFunc(true);
+        return call;
+    }
+    else if (in_vec(type, int_types)) {
+        Value *fx = Builder->CreateSIToFP(x, Type::getFloatTy(*TheContext), "itofp");
+        Function *sinFn = Intrinsic::getDeclaration(CurModule, Intrinsic::sin, {fx->getType()});
+        CallInst *call = Builder->CreateCall(sinFn, {fx}, "sin_tmp");
+        call->setHasApproxFunc(true);
+        return call;
+    }
+
+    std::string fn = "sin_" + type;
+    if (auto *F = CurModule->getFunction(fn))
+        return callret(fn, {scope_struct, x});
+
+    LogErrorC(parser_struct->line, "Could not handle sin op for: " + type);
+    return const_int(0);
+}
+
+
 Value *llvmln(Parser_Struct *parser_struct, Function *TheFunction,
           std::string Callee, Data_Tree data_type, std::vector<Data_Tree> &args_type,
           Value *scope_struct, std::vector<std::unique_ptr<ExprAST>>& Args, std::vector<Value*> &ArgsV) {

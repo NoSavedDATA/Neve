@@ -663,7 +663,7 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
     FunctionAST *fn_ast=nullptr; 
 
 
-    // std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
+    std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
     // std::cout << " " << Template_FnAST.count(fn)<< "\n";
 
     for (auto &tpair : Template_FnAST[fn]) {
@@ -3945,7 +3945,7 @@ Data_Tree Nameable::GetDataTree(bool from_assignment) {
     }
     else if (in_vec(Name, int_fn_values))
         data_type = Data_Tree("int");
-    else if (Name=="exp"||Name=="ln")
+    else if (in_vec(Name,{"exp","ln","cos","sin"}))
         data_type = Data_Tree("any");
     else if (IsPositionalArg(parser_struct, Name)) {
         data_type = Data_Tree("any");
@@ -4190,6 +4190,10 @@ void NameableCall::Checks() {
       Callee="llvmexp";
   if(Callee=="ln")
       Callee="llvmln";
+  if(Callee=="cos")
+      Callee="llvmcos";
+  if(Callee=="sin")
+      Callee="llvmsin";
 
   if(Callee=="map_keys") {
     std::string map_ty = this->Inner->GetDataTree().Nested_Data[0].Type;

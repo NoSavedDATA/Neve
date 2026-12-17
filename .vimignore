@@ -8,3 +8,4 @@ src_backup/
 *.d
 *.o
 *.bz2
+*.npy

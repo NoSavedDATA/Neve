@@ -405,6 +405,7 @@ void GC_Arena::check_roots_worklist(Scope_Struct *scope_struct, uint64_t mark_bi
 
 // sweep
 void GC::Sweep(Scope_Struct *scope_struct) {
+    std::lock_guard<std::mutex> lock(sweep_mtx);
 
     int tid = scope_struct->thread_id;
     __atomic_store_n(&marking, true, __ATOMIC_RELEASE);
