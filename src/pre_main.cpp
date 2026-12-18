@@ -195,40 +195,23 @@ void HandleGpuDef() {
     std::string fn_name = P.getName();
     std::string base_name = P.BaseName;
     if (P.is_generic) {
-        // std::cout << "--generic of " << fn_name << "\n";
 
-        // if (FnAST->getProto().IsOperator) {
-            std::string generic_name = (P.IsOperator)
-                ? base_name : fn_name;
+        std::string generic_name = (P.IsOperator)
+            ? base_name : fn_name;
 
-            if (begins_with(generic_name, "layout_float_mult")) {
-                std::cout << "\n\n------------------- " << "\n";
-                std::cout << "\n\t\033[32mas mult" << generic_name << "\033[0m\n\n";
+        if (begins_with(generic_name, "layout_float_mult")) {
+            std::cout << "\n\n------------------- " << "\n";
+            std::cout << "\n\t\033[32mas mult" << generic_name << "\033[0m\n\n";
 
-                print_dt_vec(FnAST->getProto().CArgs.dts);
-            }
-            // LogBlue("PROTO IS Generic " + generic_name);
+            print_dt_vec(FnAST->getProto().CArgs.dts);
+        }
 
-            Template_FnAST[generic_name][FnAST->getProto().CArgs] = FnAST.get();
-            
-            if (begins_with(generic_name, "layout_float_mult")) {
-
-                std::cout << "\n";
-                for(auto &[cargs, _] : Template_FnAST[generic_name]) {
-                    std::cout << "REGISTEREd " << "\n";
-                    print_dt_vec(cargs.dts);
-
-                }
-                std::cout  << "\n\n\n"; 
-            }
-            fn_called_gpu.push_back(fn_name);
-            FunctionProtos[fn_name] =
-              std::make_unique<PrototypeAST>(FnAST->getProto());
-            GpuFunctions[fn_name] = std::move(FnAST);
-        // } else {
-        //     std::cout << "add GENERIC fn: " << fn_name << "\n";
-        //     TheJIT->addGeneric(std::move(FnAST));
-        // }
+        Template_FnAST[generic_name][FnAST->getProto().CArgs] = FnAST.get();
+        
+        fn_called_gpu.push_back(fn_name);
+        FunctionProtos[fn_name] =
+          std::make_unique<PrototypeAST>(FnAST->getProto());
+        GpuFunctions[fn_name] = std::move(FnAST);
 
 
         return;

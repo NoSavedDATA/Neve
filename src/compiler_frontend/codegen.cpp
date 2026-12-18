@@ -3401,20 +3401,8 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                     }
                 }
 
-                // std::cout << "sending " << Args.size() << "\n";
-
-                for (auto &[name, _, dt] : DynamicArgs) {
-                    if (is_float(name)||is_int(name))
-                        Args.push_back(const_int(std::stoi(name)));
-                    else {
-                        std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
-                                name, 1);
-                        nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
-                        Args.push_back(nameable->codegen(scope_struct));
-                    }
-                }
-
-                // std::cout << "sending " << Args.size() << "\n";
+                for (auto &[dyn_expr, _, _] : DynamicArgs)
+                    Args.push_back(dyn_expr->codegen(scope_struct));
 
                 parser_struct->dyn_args.clear();
 
@@ -3426,6 +3414,7 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                     Args.push_back(get_smem_offset(parser_struct));
                 }
 
+
                 // auto &P = FunctionProtos[Operation];
                 // if (P->Args.size()!=Args.size()-1||
                 //         begins_with(Operation, "layout_set")) {
@@ -3436,10 +3425,13 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                 //     for(auto &arg : P->Args) {
                 //         std::cout << " " << arg << "\n"; 
                 //     }
-                //     // std::cout << "sent: " << "\n";
-                //     // for(auto &arg : Args) {
-                //     //     std::cout << " " << arg->GetName() << "\n"; 
-                //     // }
+                //
+                //     L_dt.Print();
+                //     R_dt.Print();
+                //     std::cout << "dynamics sent: " << "\n";
+                //     for (auto &[dyn_expr, dynname, _] : DynamicArgs)
+                //         std::cout << " " << dynname << "\n"; 
+                //
                 //     std::cout << Args.size() << " / " << P->Args.size() << "\n"; 
                 //     print_dt_vec(P->CArgs.dts);
                 //     std::cout << "dyn args: " << DynamicArgs.size() << "\n";
@@ -3447,8 +3439,9 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                 //
                 //     std::exit(0);
                 // }
+                //
+                //
 
-                // PtxModule->print(llvm::errs(), nullptr);
                 ret = callret(Operation, Args); 
                 // if (is_fused)
                 if (is_fused||is_store_sugar)
@@ -3717,6 +3710,8 @@ Value *BinaryExprAST::codegen(Value *scope_struct) {
                 Args.push_back(nameable->codegen(scope_struct));
             }
             parser_struct->dyn_args.clear();
+
+            std::exit(0);
         }
 
         if (partialtakes.count(Operation)>0) {
@@ -5441,7 +5436,8 @@ Value *LayoutExprAST::DimsProd() {
 }
 
 
-std::vector<Value *> GetStrides(Parser_Struct *parser_struct, int Line, Data_Tree dt, Value *ctx) {
+std::vector<Value *> GetStrides(Parser_Struct *parser_struct,
+        int Line, std::string param_name, Data_Tree dt, Value *ctx) {
     std::string fn = parser_struct->fn();
     // ONLY FOR FUNCTION PROTO ARGUMENTS
     // Because it does not handle nameables like in layout<float, self.x>
@@ -5451,11 +5447,9 @@ std::vector<Value *> GetStrides(Parser_Struct *parser_struct, int Line, Data_Tre
     bool from_dynamic=false;
 
     for (int i=dt.Nested_Data.size()-1; i>=1; --i) {
-        // std::cout << "i: " << i << "\n";
         Data_Tree dt_i = dt.Nested_Data[i];
-        std::string str = dt_i.Type; 
-        // std::cout << "type: " <<str << "\n";
-        if (str=="smem")
+        std::string str = param_name + "_" + dt_i.Type; 
+        if (dt_i.Type=="smem")
             continue;
  
         if(data_typeVars[parser_struct->fn()].count(str)==0)
@@ -5467,7 +5461,7 @@ std::vector<Value *> GetStrides(Parser_Struct *parser_struct, int Line, Data_Tre
 
         if (type=="int") {
             if (!function_values[fn].count(str))
-                LogErrorC(Line, "Layout stride missing runtime value in function " + fn);
+                LogErrorC(Line, "Layout stride " + str + " missing runtime value in function " + fn);
             // cur_val = const_int(std::stoi(str));
             cur_val = function_values[fn][str];
             from_dynamic = true;
@@ -5813,10 +5807,6 @@ void Nameable::DispatchLastSeen(std::string fn) {
 
                 // p2t("-->dispatch " + fn + " -> " + std::to_string(memid) + ", transfered: " + std::to_string(is_transfered) + ", has ctaken: " + std::to_string(has_ctaken));
 
-                if (begins_with(fn, "CausalAttention_for")) {
-                    std::cout << "\nRegister " << memid << " in " << fn << "\n";
-                    cleared_dt.Print();
-                }
 
                 DispatchOwnedFree(base_fn, fn, fn_memid_to_val[fn][memid], memid, cleared_dt, outermost);
             }
@@ -6647,29 +6637,8 @@ Value *NameableCall::codegen_reserve(Value *scope_struct) {
 }
 
 void NameableCall::Codegen_Dynamic_Args(Value *scope_struct, std::vector<Value *> &ArgsV) {
-  std::vector<std::string> dyn_sent;
-  if(begins_with(Callee, "layout_exp"))
-      std::cout << "--- " << "\n";
-  for (auto &[name, param, dt] : DynamicArgs) {
-      if(begins_with(Callee, "layout_exp"))
-          std::cout << "dyn arg: " << name << " | " << param << "\n"; 
-      // std::cout << "dyn arg: " << Callee << " | " << name << "\n";
-      // if (in_vec(name, dyn_sent))
-      //     continue;
-
-      if (is_float(name)||is_int(name))
-          ArgsV.push_back(const_int(std::stoi(name)));
-      else if (name=="") {
-
-          LogErrorS(Line, "Unmatched layout parameter nested type.");
-      } else {
-          dyn_sent.push_back(name);
-          // std::cout << "as nameable " << "\n";
-          std::unique_ptr<Nameable> nameable = std::make_unique<Nameable>(parser_struct,
-                name, 1);
-          nameable->AddNested(std::make_unique<NameableRoot>(parser_struct));
-          ArgsV.push_back(nameable->codegen(scope_struct));
-      }
+  for (auto &[dyn_expr, _, _] : DynamicArgs) {
+      ArgsV.push_back(dyn_expr->codegen(scope_struct));
   }
 }
 
@@ -6887,10 +6856,11 @@ Value *NameableCall::codegen(Value *scope_struct) {
     }
   }
 
-
     // if (FunctionProtos.count(Callee)>0) {
     // auto &P = FunctionProtos[Callee];
-    // if (begins_with(Callee, "layout_exp")) {
+    // if (begins_with(Callee,"mma_tile64_2")
+    //         // &&ArgsV.size()-2!= P->Args.size()
+    //         ) {
     //     LogErrorC(Line, "Unmatched args for " + Callee);
     //
     //
@@ -6898,10 +6868,14 @@ Value *NameableCall::codegen(Value *scope_struct) {
     //     for(auto &arg : P->Args) {
     //         std::cout << " " << arg << "\n"; 
     //     }
-    //     // std::cout << "sent: " << "\n";
-    //     // for(auto &arg : Args) {
-    //     //     std::cout << " " << arg->GetName() << "\n"; 
-    //     // }
+    //     std::cout << "dynamic sent: " << "\n";
+    //     for (auto &[dyn_expr, param_name, _] : DynamicArgs) {
+    //         std::cout << " " << param_name << "\n";
+    //     }
+    //     std::cout << "sent: " << "\n";
+    //     for(auto &arg : Args) {
+    //         std::cout << " " << arg->GetName() << "\n"; 
+    //     }
     //     std::cout << ArgsV.size() << " / " << P->Args.size() << "\n"; 
     //     print_dt_vec(P->CArgs.dts);
     //     std::cout << "dyn args: " << DynamicArgs.size() << "\n";
@@ -6910,6 +6884,7 @@ Value *NameableCall::codegen(Value *scope_struct) {
     //     std::exit(0);
     // }
     // }
+
 
 
   Value *ret;

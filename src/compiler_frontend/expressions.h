@@ -176,7 +176,6 @@ struct CallArgsTy {
     TemplateAST *template_ast=nullptr;
     Data_Tree template_ret;
     FnCompiledValues cvalues;
-    std::vector<std::tuple<std::string, std::string, Data_Tree>> dyn_args;
     std::unordered_map<std::string, int> dyn_args_dict;
     std::vector<std::tuple<Data_Tree, std::string, std::string, int, int>> borrows;
 
@@ -229,6 +228,8 @@ struct ArgsEqual {
         return false;
     }
 };
+
+
 
 
 
@@ -693,7 +694,8 @@ class BinaryExprAST : public ExprAST, public OwnedHolder {
 public:
   std::string Elements, Operation="", BaseOperation;
   bool is_store_sugar=false, is_fused=false, IsCall=false, IsSpecialization=false, checked_alias=false;
-  std::vector<std::tuple<std::string, std::string, Data_Tree>> DynamicArgs;
+  std::vector<std::tuple<std::unique_ptr<ExprAST>,
+            std::string,Data_Tree>> DynamicArgs;
   std::vector<int> Memids;
   int OwnedId=OM_non_obj;
   std::unique_ptr<ExprAST> LHS, RHS;
@@ -823,7 +825,8 @@ class NameableCall : public Nameable, public OwnedHolder, public ArgsBasedExpr {
   std::string ReturnType="";
   std::vector<Data_Tree> Types;
   CallArgsTy CompiledArgsVec;
-  std::vector<std::tuple<std::string, std::string, Data_Tree>> DynamicArgs;
+  std::vector<std::tuple<std::unique_ptr<ExprAST>,
+            std::string,Data_Tree>> DynamicArgs;
 
   NameableCall(Parser_Struct *, std::unique_ptr<Nameable> Inner, std::vector<std::unique_ptr<ExprAST>> Args, CallArgsTy);
 
@@ -1439,7 +1442,10 @@ class PrototypeAST {
       PrototypeAST(Parser_Struct *,
                   const std::string &,
                   const std::string &,
-                  CallArgsTy, CallArgsTy &);
+                  CallArgsTy, CallArgsTy &,
+                  std::vector<std::tuple<std::unique_ptr<ExprAST>,
+                        std::string,Data_Tree>> &
+                  );
   
     Function *codegen(std::vector<std::unique_ptr<Arg_Pair>> *dynamic_args=nullptr);
     const std::string &getName() const; 
@@ -1544,7 +1550,6 @@ extern std::unordered_map<std::string, std::vector<std::string>> fn_deps;
 extern std::unordered_map<std::string,std::unordered_map<int,ExprAST*>> fn_memid_to_expr;
 extern std::unordered_map<std::string,std::unordered_map<int,int>> cstmt_parents;
 extern std::unordered_map<std::string, std::vector<CallArgsTy>> FnVersion;
-extern std::unordered_map<std::string, std::vector<std::tuple<std::string, std::string, Data_Tree>>> FnDynArgs;
 extern std::unordered_map<std::string, std::vector<CallArgsTy>> FnTemplates;
 extern std::unordered_map<std::string,int> FnLastVersion;
 extern std::unordered_map<std::string,std::unordered_map<int, int>> memid_to_ownedid;

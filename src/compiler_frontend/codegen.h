@@ -66,7 +66,8 @@ AllocaInst *CreateEntryBlockAlloca(llvm::Type *);
 
 
 
-std::vector<Value *> GetStrides(Parser_Struct *parser_struct, int, Data_Tree layout, Value *ctx);
+std::vector<Value *> GetStrides(Parser_Struct *parser_struct, int,
+        std::string, Data_Tree layout, Value *ctx);
 
 
 void ArrayClearOwned(Value *scope_struct, Data_Tree &dt, Value *ptr,bool);

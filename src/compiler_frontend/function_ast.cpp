@@ -910,13 +910,15 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
         // if (arg_name=="smem_offset") {
         //     LogBlue("GOT SMEM: " + fn_name);
         // } else 
-        //     std::cout << "arg " << fn_name << " : " << arg_name << "\n";
+
+        // std::cout << "arg " << fn_name << " : " << arg_name << "\n";
+
         function_values[fn_name][arg_name] = &Arg;
 
         if (Fn_Compiled_Values[fn_name].layouts.count(arg_name))
             data_typeVars[fn_name][arg_name] = Fn_Compiled_Values[fn_name].layouts[arg_name]; 
-        if (begins_with(function_name, "layout_set"))
-            LogBlue("    Arg: " + arg_name);
+        // if (begins_with(function_name, "layout_set"))
+        //     LogBlue("    Arg: " + arg_name);
   }
 
   if (idx>=0)
@@ -929,7 +931,7 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
         // std::cout << "SET " << name << " TO " << "\n";
         // dt.Print();
         if (dt.Type=="layout")
-            layout_strides[fn_name][name] = GetStrides(parser_struct, P.Line, dt, scope_struct);
+            layout_strides[fn_name][name] = GetStrides(parser_struct, P.Line, name, dt, scope_struct);
   }
 
   

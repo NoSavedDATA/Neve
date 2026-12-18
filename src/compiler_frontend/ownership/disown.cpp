@@ -181,11 +181,6 @@ void OwnedHolder::ClearOwned(Value *scope_struct,
         // p2t("Disown " + fn + " | " + dt.Type);
 
         
-        if (begins_with(base_fn, "CausalAttention_for")) {
-            std::cout << "\nclear owned: " << fn << "\n";
-            std::cout << "memid: " << memid << "\n"; 
-            dt.Print();
-        }
         Disown(scope_struct, dt, ptr, in_vec(memid, fn_views[fn]));
 
         if (is_conditional) {

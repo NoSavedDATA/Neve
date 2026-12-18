@@ -18,12 +18,14 @@ CXXFLAGS := $(MAIN_CXXFLAGS) $(LLVM_CXXFLAGS) -mavx -w
 LDFLAGS := $(LLVM_LDFLAGS)
 LIBS := $(LLVM_LIBS) $(LLVM_SYSTEM_LIBS) $(SYSTEM_LIBS)
 
+
 SYS_LIBS += -Wl,--disable-new-dtags \
            -Wl,-rpath,'$$ORIGIN/../sys_lib'
 LDFLAGS += $(SYS_LIBS)
 
 CXXFLAGS += -fno-diagnostics-show-note-include-stack
 CXXFLAGS += -ftemplate-backtrace-limit=1
+CXXFLAGS += -ferror-limit=1
 
 
 
