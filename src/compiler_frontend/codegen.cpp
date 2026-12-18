@@ -8,6 +8,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <regex>
 #include <string>
 #include <map>
 #include <type_traits>
@@ -47,6 +48,7 @@ std::map<std::string, std::map<std::string, AllocaInst *>> function_allocas;
 std::map<std::string, std::map<std::string, Value *>> function_values;
 std::map<std::string, std::map<int, Value *>> fn_memid_to_val;
 std::map<BasicBlock*, std::map<std::string, Value *>> block_values;
+std::map<BasicBlock*,std::unordered_map<std::string,Value*>> block_ctakens_var;
 std::map<std::string, std::map<Value *, Value *>> function_vecs;
 std::map<std::string, std::map<Value *, Value *>> function_vecs_size;
 std::map<std::string, std::map<std::string, Value *>> function_pointers;
@@ -552,36 +554,6 @@ Value *LoadVal(std::string fn_name, std::string name, Data_Tree dt) {
 }
 
 
-void SetPHIs(std::string fn, std::vector<std::string> &changed_vars,
-        std::map<std::string, PHINode*> &function_phi_values,
-        BasicBlock *CurBB) {
-    for (auto &name : changed_vars) {
-        PHINode *phi = function_phi_values[name];
-        Value *val = function_values[fn][name]; 
-        phi->addIncoming(val, CurBB);
-        function_values[fn][name] = phi;
-        if (fn_memid[fn].count(name)>0) {
-            int memid = fn_memid[fn][name];
-            fn_memid_to_val[fn][memid] = phi;
-        }
-    }
-}
-void SetPHIs(std::string fn, std::vector<std::string> &changed_vars,
-        std::map<std::string, PHINode*> &function_phi_values,
-        BasicBlock *CurBB, std::vector<BasicBlock *> &ContinueBB) {
-    for (auto &name : changed_vars) {
-        PHINode *phi = function_phi_values[name];
-        Value *val = function_values[fn][name]; 
-        phi->addIncoming(val, CurBB);
-        for (auto &bb : ContinueBB)
-            phi->addIncoming(block_values[bb][name], bb);
-        function_values[fn][name] = phi;
-        if (fn_memid[fn].count(name)>0) {
-            int memid = fn_memid[fn][name];
-            fn_memid_to_val[fn][memid] = phi;
-        }
-    }
-}
 
 
 void GetExprUnusedOwns(std::string base_fn, std::string fn,
@@ -1757,6 +1729,7 @@ Value *IfExprAST::codegen_from_loop(Value *scope_struct,
         else if (auto *stmt = dynamic_cast<ContinueExprAST*>(then_body.get())) {
             auto bb = Builder->GetInsertBlock();
             block_values[bb] = function_values[fn];
+            block_ctakens_var[bb] = ctakens_var[fn];
             ContinueBB.push_back(bb);
             Builder->CreateBr(IncBB);
         }
@@ -1957,6 +1930,32 @@ void LoopInterface::GetLoopEntryMemId(
 }
 
 
+void LoopInterface::GetLoopLastMemId(Value *scope_struct) {
+    post_memid.clear();
+    for(auto &body : Body) {
+        body->Traverse([&](ExprAST *node) {
+            // if (auto *stmt = dynamic_cast<Nameable*>(node)) {
+            //     if (stmt->Depth==1) {
+            //         std::string name = stmt->Name;
+            //         post_memid[name] = stmt->GetMemId()[0];
+            //     }
+            // }
+            if (auto *bin = dynamic_cast<BinaryExprAST*>(node)) {
+                if (bin->Op == '='
+                    ||bin->Op == tok_arrow
+                    || bin->is_store_sugar) {
+                    if (auto *lhs = dynamic_cast<Nameable*>(bin->LHS.get())) {
+                        if (lhs->Depth == 1)
+                            post_memid[lhs->Name] = bin->RHS->GetMemId()[0];
+                        
+                    }
+                }
+            }
+        });
+    }
+}
+
+
 
 
 
@@ -2017,29 +2016,45 @@ void Get_Recursive_Assign_Statements(const std::vector<std::unique_ptr<ExprAST>>
 
 
 void LoopInterface::GetEntryPHIs(Value *scope_struct,
-        std::string fn, std::string loop_var_name,
+        std::string fn, std::string base_fn,
+        std::string loop_var_name,
         BasicBlock *PreheaderBB) {
     assigned_vars.clear();
     changed_vars.clear();
     function_phi_values.clear();
+    ctaken_phi_values.clear();
     GetLoopEntryMemId(scope_struct);
 
     Get_Recursive_Assign_Statements(Body, assigned_vars);
 
-    // Possible phi for each value
     old_function_values = function_values[fn];
+    old_ctakens_var = ctakens_var[fn];
+
     for (const auto &name : assigned_vars) {
-        if (name!=loop_var_name && old_function_values.count(name)>0) {
+        if (name != loop_var_name && old_function_values.count(name) > 0) {
             changed_vars.push_back(name);
             Value *val = old_function_values[name];
             PHINode *phi_val = Builder->CreatePHI(val->getType(), 2, name.c_str());
             phi_val->addIncoming(val, PreheaderBB);
             function_phi_values[name] = phi_val;
             function_values[fn][name] = phi_val;
-            if (pre_memid.count(name)>0) {
+
+            if (old_ctakens_var.count(name) > 0) {
+                PHINode *ctaken_phi = Builder->CreatePHI(
+                    int8PtrTy, 2, ("ctaken_loop_" + name).c_str());
+                ctaken_phi->addIncoming(old_ctakens_var[name], PreheaderBB);
+                ctaken_phi_values[name] = ctaken_phi;
+                ctakens_var[fn][name] = ctaken_phi;
+            }
+
+            if (pre_memid.count(name) > 0) {
                 int memid = pre_memid[name];
                 if (fn_memid_to_val[fn].count(memid)) {
                     fn_memid_to_val[fn][memid] = phi_val;
+                
+                // dangerous:
+                if (ctaken_phi_values.count(name) > 0 && ctakens[fn].count(memid))
+                    ctakens[fn][memid] = ctaken_phi_values[name];
                 }
             }
         }
@@ -2047,11 +2062,78 @@ void LoopInterface::GetEntryPHIs(Value *scope_struct,
 }
 
 
+void LoopInterface::SetPHIs(std::string fn, std::string base_fn,
+        BasicBlock *CurBB,
+        const std::vector<BasicBlock *> &ContinueBB) {
+    for (auto &name : changed_vars) {
+        PHINode *phi = function_phi_values[name];
+        Value *val = function_values[fn][name];
+        phi->addIncoming(val, CurBB);
+        for (BasicBlock *bb : ContinueBB)
+            phi->addIncoming(block_values[bb][name], bb);
+        function_values[fn][name] = phi;
+
+        PHINode *cphi = nullptr;
+        if (ctaken_phi_values.count(name) > 0) {
+            cphi = ctaken_phi_values[name];
+            Value *cval = ctakens_var[fn].count(name)
+                              ? ctakens_var[fn][name]
+                              : old_ctakens_var[name];
+            cphi->addIncoming(cval, CurBB);
+
+            for (BasicBlock *bb : ContinueBB) {
+                auto &bb_ctakens = block_ctakens_var[bb];
+                Value *cont_cval = bb_ctakens.count(name)
+                                       ? bb_ctakens[name]
+                                       : old_ctakens_var[name];
+                cphi->addIncoming(cont_cval, bb);
+            }
+            ctakens_var[fn][name] = cphi;
+        }
+
+        if (fn_memid[base_fn].count(name) > 0) {
+            int memid = fn_memid[base_fn][name];
+            fn_memid_to_val[fn][memid] = phi;
+        }
+
+        // dangerous
+        if (post_memid.count(name) > 0) {
+            int memid = post_memid[name];
+            if (fn_memid_to_val[fn].count(memid))
+                fn_memid_to_val[fn][memid] = phi;
+            if (cphi && ctakens[fn].count(memid))
+                ctakens[fn][memid] = cphi;
+        }
+    }
+}
+
+
+
+void LoopInterface::SetPostFnMemId(Value *scope_struct,
+        std::string fn, std::string loop_var_name) {
+    GetLoopLastMemId(scope_struct);
+
+    for (const auto &name : assigned_vars) {
+        if (name!=loop_var_name) {
+            if (post_memid.count(name)>0) {
+                int memid = post_memid[name];
+                if (fn_memid_to_val[fn].count(memid)) {
+                    fn_memid_to_val[fn][memid] = function_values[fn][name];
+                }
+            }
+        }
+    }
+}
+
+
+
 Value *ForExprAST::codegen(Value *scope_struct) {
     if (not ShallCodegen)
         return const_float(0);
 
     std::string fn = parser_struct->fn();
+    std::string base_fn = parser_struct->base_name;
+
     Function *TheFunction = Builder->GetInsertBlock()->getParent();
     check_scope_struct_sweep(TheFunction, scope_struct, parser_struct);
 
@@ -2083,7 +2165,7 @@ Value *ForExprAST::codegen(Value *scope_struct) {
     Builder->CreateBr(CondBB);
     Builder->SetInsertPoint(CondBB);
 
-    GetEntryPHIs(scope_struct,fn,VarName,PreheaderBB);
+    GetEntryPHIs(scope_struct,fn,base_fn,VarName,PreheaderBB);
 
     // Control var phi
     PHINode *LoopVar = Builder->CreatePHI(StartVal->getType(), 2, VarName.c_str());
@@ -2124,6 +2206,9 @@ Value *ForExprAST::codegen(Value *scope_struct) {
     Codegen_Loop_Body(scope_struct, parser_struct, Body, LoopBB, IncBB, AfterBB, break_values_snapshot, BreakBB, ContinueBB);
     block_values[Builder->GetInsertBlock()] = function_values[fn];
 
+    SetPostFnMemId(scope_struct,fn,VarName);
+
+
     ClearOwned(scope_struct, parser_struct, fn, parser_struct->base_name);
 
 
@@ -2143,7 +2228,7 @@ Value *ForExprAST::codegen(Value *scope_struct) {
     LoopVar->addIncoming(NextVal, CurBB);
 
 
-    SetPHIs(fn, changed_vars, function_phi_values, CurBB);
+    SetPHIs(fn, base_fn, CurBB);
 
     Builder->CreateBr(CondBB);
 
@@ -2157,10 +2242,6 @@ Value *ForExprAST::codegen(Value *scope_struct) {
                  BreakBB, CondBB);
 
     function_allocas[fn] = old_allocas;
-    // verifyFunction(*TheFunction);
-    // CurModule->print(llvm::errs(), nullptr);
-
-    // ClearOwned(scope_struct, fn, parser_struct->base_name);
 
     return Constant::getNullValue(intTy);
 }
@@ -2204,6 +2285,7 @@ void ForEachExprAST::codegen_1obj(Value *scope_struct,
             cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
 
             SkipNullValue(scope_struct,cur_attr,TheFunction,
+                "foreach_1obj",
                 [&]() {
 
                 function_values[parser_struct->fn()][VarName] = cur_attr;
@@ -2222,6 +2304,7 @@ void ForEachExprAST::codegen_1obj(Value *scope_struct,
         cur_attr = Builder->CreateLoad(int8PtrTy, cur_attr);
 
         SkipNullValue(scope_struct,cur_attr,TheFunction,
+            "foreach_attr",
             [&]() {
                 codegen_1obj(scope_struct, cur_attr, attr_type,
                         full_name+"."+attr_type,
@@ -2242,6 +2325,7 @@ void ForEachExprAST::codegen_1obj(Value *scope_struct,
             [](const Data_Tree &inner_dt) {return false;}, // return cond
             [&](Value *elem, Value *idx, const Data_Tree &inner_dt) {
                 SkipNullValue(scope_struct,elem,TheFunction,
+                    "foreach_array",
                     [&]() {
                     codegen_1obj(scope_struct, elem, inner_dt.Type,
                             full_name+"."+attr_type, // todo: concat idx
@@ -2284,6 +2368,7 @@ Value *ForInExprAST::codegen(Value *scope_struct) {
     if (not ShallCodegen)
         return ConstantFP::get(*TheContext, APFloat(0.0f));
     std::string fn = parser_struct->fn();
+    std::string base_fn = parser_struct->base_name;
 
     Function *TheFunction = Builder->GetInsertBlock()->getParent();
     check_scope_struct_sweep(TheFunction, scope_struct, parser_struct);
@@ -2321,7 +2406,7 @@ Value *ForInExprAST::codegen(Value *scope_struct) {
 
 
     // --- PHI Nodes --- //
-    GetEntryPHIs(scope_struct,fn,VarName,PreheaderBB);
+    GetEntryPHIs(scope_struct,fn,base_fn,VarName,PreheaderBB);
 
     PHINode *LoopVar = Builder->CreatePHI(CurIdx->getType(), 2, VarName.c_str());
     LoopVar->addIncoming(CurIdx, PreheaderBB);
@@ -2392,7 +2477,7 @@ Value *ForInExprAST::codegen(Value *scope_struct) {
 
     LoopVar->addIncoming(NextVal, CurBB);
 
-    SetPHIs(fn, changed_vars, function_phi_values, CurBB);
+    SetPHIs(fn, base_fn, CurBB);
 
     Builder->CreateBr(CondBB);
 
@@ -2413,6 +2498,7 @@ Value *WhileExprAST::codegen(Value *scope_struct) {
     if (not ShallCodegen)
         return const_float(0.0f);
     std::string fn = parser_struct->fn();
+    std::string base_fn = parser_struct->base_name;
 
     Function *TheFunction = Builder->GetInsertBlock()->getParent();
     check_scope_struct_sweep(TheFunction, scope_struct, parser_struct);
@@ -2431,7 +2517,7 @@ Value *WhileExprAST::codegen(Value *scope_struct) {
     Builder->SetInsertPoint(CondBB);
 
 
-    GetEntryPHIs(scope_struct,fn,"__whileloopvar___",PreheaderBB);
+    GetEntryPHIs(scope_struct,fn,base_fn,"__whileloopvar___",PreheaderBB);
 
 
     Value* condVal = Cond->codegen(scope_struct);
@@ -2456,7 +2542,7 @@ Value *WhileExprAST::codegen(Value *scope_struct) {
     ClearOwned(scope_struct, parser_struct, fn, parser_struct->base_name);
 
 
-    SetPHIs(fn, changed_vars, function_phi_values, CurBB, ContinueBB);
+    SetPHIs(fn, base_fn, CurBB, ContinueBB);
 
     Builder->CreateBr(CondBB);
 
@@ -5607,7 +5693,7 @@ Value *NameableLLVMIRCall::codegen(Value *scope_struct) {
 
         Value *exponent_value = Args[1]->codegen(scope_struct);
         if (Args[1]->GetDataTree().Type=="int")
-            exponent_value = Builder->CreateSIToFP(exponent_value, Type::getFloatTy(*TheContext), "lfp");
+            exponent_value = Builder->CreateSIToFP(exponent_value, floatTy, "lfp");
 
         ret = Builder->CreateBinaryIntrinsic(Intrinsic::pow, x_value, exponent_value);
     } else if (Callee=="sqrt") { // sqrt
@@ -5726,6 +5812,12 @@ void Nameable::DispatchLastSeen(std::string fn) {
                 }
 
                 // p2t("-->dispatch " + fn + " -> " + std::to_string(memid) + ", transfered: " + std::to_string(is_transfered) + ", has ctaken: " + std::to_string(has_ctaken));
+
+                if (begins_with(fn, "CausalAttention_for")) {
+                    std::cout << "\nRegister " << memid << " in " << fn << "\n";
+                    cleared_dt.Print();
+                }
+
                 DispatchOwnedFree(base_fn, fn, fn_memid_to_val[fn][memid], memid, cleared_dt, outermost);
             }
         }

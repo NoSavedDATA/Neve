@@ -640,16 +640,25 @@ class LoopInterface {
     std::map<std::string, Value *> old_function_values;
     std::vector<std::unique_ptr<ExprAST>> Body;
     std::map<std::string,PHINode*> function_phi_values;
-    std::unordered_map<std::string,int> pre_memid;
+    std::unordered_map<std::string, Value*> old_ctakens_var;
+    std::unordered_map<std::string, PHINode*> ctaken_phi_values;
+    std::unordered_map<std::string,int> pre_memid, post_memid;
     // std::unordered_map<std::string,std::vector<std::tuple<Data_Tree, int, Value*>>> OwnedToClear;
     explicit LoopInterface(std::vector<std::unique_ptr<ExprAST>> Body)
       : Body(std::move(Body)) {}
     virtual ~LoopInterface() = default;
   public:
-    virtual void GetEntryPHIs(Value*,std::string,std::string,
+    virtual void GetEntryPHIs(Value*,
+            std::string,
+            std::string,std::string,
             BasicBlock*);
+    virtual void SetPostFnMemId(Value *,std::string, std::string);
 
     virtual void GetLoopEntryMemId(Value *scope_struct);
+    virtual void GetLoopLastMemId(Value *scope_struct);
+    virtual void SetPHIs(std::string fn,std::string,
+            BasicBlock *CurBB,
+        const std::vector<BasicBlock *> &ContinueBB = {});
 };
 
   

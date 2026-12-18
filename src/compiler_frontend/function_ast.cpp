@@ -902,8 +902,6 @@ Function *FunctionAST::codegen_gpu(int idx, std::vector<std::unique_ptr<Arg_Pair
 
   int args_count = P.Args.size()+smem_arg_offset; // +1 for smem
   auto it = TheFunction->arg_begin();
-    if (begins_with(function_name, "layout_set"))
-        LogBlue("fn: " + function_name);
   for (int i=0; i<args_count; ++i, ++it) {
         llvm::Argument &Arg = *it;
         
@@ -1271,7 +1269,7 @@ Function *FunctionAST::codegen() {
         }
     }
     // if (TheFunction->getName()=="foo")
-    // if (TheFunction->getName().starts_with("Transformer_forw"))
+    // if (TheFunction->getName().starts_with("CausalAttention_forward_2"))
     //     TheFunction->print(llvm::errs());
 
 

@@ -285,6 +285,10 @@ bool BinaryExprAST::GetNeedGCSafePoint() {
     return (LHS->GetNeedGCSafePoint()||RHS->GetNeedGCSafePoint());
 }
 
+void SetMemidDT(std::string fn, int memid, Data_Tree dt) {
+    fn_memid_to_dt[fn][memid] = dt;
+}
+
 
 
 int SetFnVersion(std::string fn, CallArgsTy CArgs, bool overwrite) {
@@ -663,7 +667,7 @@ std::string GenTemplate(Parser_Struct *parser_struct, std::string fn,
     FunctionAST *fn_ast=nullptr; 
 
 
-    std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
+    // std::cout << "\n\n\n-------\nGenTemplate " << parser_struct->fn() << " - " << fn << "\n";
     // std::cout << " " << Template_FnAST.count(fn)<< "\n";
 
     for (auto &tpair : Template_FnAST[fn]) {
@@ -1357,7 +1361,7 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
         if (dt.IsFromArena()) {
           int memid = (*parser_struct->mem_id)++; 
           fn_memid[BaseName][arg_name] = memid;
-          fn_memid_to_dt[this->Name][memid] = dt;
+          SetMemidDT(this->Name, memid, dt);
           fn_arg_memid[BaseName][arg_name] = memid;
           argmemid_to_name[memid] = arg_name;
           if (dt.is_view)
@@ -1410,6 +1414,8 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
     fn_ret_dt[this->Name] = CArgs.template_ret;
 
 
+    parser_struct->memid_arg_offset=(this->Name=="__anon_expr")
+        ? OM_start_offset : *parser_struct->mem_id;
 
     int ctx_offset = (parser_struct->gpu>0) ? 0 : 1;
     if (parser_struct->gpu==0) {
@@ -1656,7 +1662,7 @@ void NewVecExprAST::Checks() {
   int memid = (*parser_struct->mem_id)++;
   fn_memid_to_expr[parser_struct->base_name][memid] = this;
   Memids.push_back(memid);
-  fn_memid_to_dt[parser_struct->fn()][memid] = dt;
+  SetMemidDT(parser_struct->fn(), memid, dt);
   if (!check_branch.IsNull())
     fn_conditional_created_memid[parser_struct->base_name].push_back(memid);
 }
@@ -1773,7 +1779,7 @@ void ObjectExprAST::Checks() {
             fn_memid_attr_to_branch[parser_struct->base_name][name][memid] \
                 = ExprBranch(0,BranchId.cstmt,0,check_branch.memid);
           // std::cout << "attr " << name << " | " << memid << "\n";
-            fn_memid_to_dt[parser_struct->fn()][memid] = Data_Tree(ClassName);
+            SetMemidDT(parser_struct->fn(), memid, Data_Tree(ClassName));
         }
 
         Memids.push_back(memid);
@@ -1897,7 +1903,7 @@ void UnkVarExprAST::Checks() {
         fn_memid_attr_to_branch[parser_struct->base_name][name][memid]\ 
                 = ExprBranch(0,BranchId.cstmt,0,check_branch.memid);
           // std::cout << "attr " << name << " | " << memid << "\n";
-        fn_memid_to_dt[parser_struct->fn()][memid] = data_typeVars[parser_struct->fn()][name];
+        SetMemidDT(parser_struct->fn(),memid,  data_typeVars[parser_struct->fn()][name]);
     }
     Memids.push_back(memid);
   }
@@ -2074,7 +2080,7 @@ void DataExprAST::SetMemId() {
             fn_conditional_created_memid[parser_struct->base_name].push_back(memid);
         fn_memid_to_expr[parser_struct->base_name][memid] = this;
         fn_memid[parser_struct->base_name][name] = memid;
-        fn_memid_to_dt[parser_struct->fn()][memid] = data_type;
+        SetMemidDT(parser_struct->fn(),memid,data_type);
         Memids.push_back(memid);
 
         std::cout << "data: " << parser_struct->base_name << ": " <<  name << "|" << memid << "\n"; 
@@ -2086,7 +2092,7 @@ void DataExprAST::SetMemId() {
             fn_memid_attr_to_branch[parser_struct->base_name][name][memid] \
                 = ExprBranch(0,BranchId.cstmt,0,check_branch.memid);
           // std::cout << "attr " << name << " | " << memid << "\n";
-            fn_memid_to_dt[parser_struct->fn()][memid] = data_type;
+            SetMemidDT(parser_struct->fn(),memid,data_type);
         }
     }
     Memids.push_back(memid);
@@ -2166,7 +2172,7 @@ void NewExprAST::Checks() {
     MemId = (*parser_struct->mem_id)++;
 
     fn_memid_to_expr[parser_struct->base_name][MemId] = this;
-    fn_memid_to_dt[parser_struct->fn()][MemId] = dt;
+    SetMemidDT(parser_struct->fn(),MemId,dt);
     if (!check_branch.IsNull())
         fn_conditional_created_memid[parser_struct->base_name].push_back(MemId);
 
@@ -2916,7 +2922,7 @@ void BinaryExprAST::Checks() {
   if (IsCall&&Memids.size()==0) {
       memid = (*parser_struct->mem_id)++;
       Memids.push_back(memid);
-      fn_memid_to_dt[parser_struct->fn()][memid] = dt;
+      SetMemidDT(parser_struct->fn(),memid,dt);
       fn_memid_to_expr[parser_struct->base_name][memid] = this;
       if (!check_branch.IsNull())
           fn_conditional_created_memid[parser_struct->base_name].push_back(memid);
@@ -2941,7 +2947,7 @@ void BinaryExprAST::Checks() {
           
           AliasMemid(parser_struct->base_name, name, memid, checked_alias);
           fn_memid[parser_struct->base_name][name] = memid;
-          fn_memid_to_dt[parser_struct->fn()][memid] = R_dt;
+          SetMemidDT(parser_struct->fn(),memid,R_dt);
 
           data_typeVars[parser_struct->fn()][name].is_own = R_dt.is_own;
           data_typeVars[parser_struct->fn()][name].is_view = R_dt.is_view;
@@ -3622,7 +3628,7 @@ PrototypeAST::PrototypeAST(Parser_Struct *parser_struct,
         if (arg.IsFromArena()) {
           int MemId = (*parser_struct->mem_id)++;
           fn_memid[BaseName][arg_name] = MemId;
-          fn_memid_to_dt[this->Name][MemId] = arg;
+          SetMemidDT(this->Name,MemId,arg);
           fn_arg_memid[BaseName][arg_name] = MemId;
           // std::cout << "SET- " << BaseName << ": " << arg_name << " - " << MemId << "\n";
           fn_memid_to_branch[BaseName][MemId] = MemId;
@@ -4344,10 +4350,10 @@ void NameableCall::Checks() {
   GetLayoutTiles(Callee, Types, CArgs, DynamicArgs);
 
 
-  MemId = (Callee!="printmemid")
+  MemId = (!in_vec(Callee,{"printmemid","printctaken"}))
       ? (*parser_struct->mem_id)++ : 0;
 
-  fn_memid_to_dt[parser_struct->fn()][MemId] = GetDataTree();
+  SetMemidDT(parser_struct->fn(),MemId, GetDataTree());
   fn_memid_to_expr[parser_struct->base_name][MemId] = this;
 
   if (!check_branch.IsNull())

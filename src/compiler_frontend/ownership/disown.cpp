@@ -28,7 +28,8 @@ void OwnedHolder::RegisterOwned(std::string fn, Data_Tree dt,
 
 
 
-void OwnedClearComposite(Value *scope_struct, Data_Tree &dt, Value *ptr,
+void OwnedClearComposite(Value *scope_struct,
+        Data_Tree &dt, Value *ptr,
             bool from_obj) {
     if (dt.Type=="array") {
         ArrayClearOwned(scope_struct,dt,ptr,from_obj);
@@ -44,9 +45,6 @@ void OwnedClearComposite(Value *scope_struct, Data_Tree &dt, Value *ptr,
     }
     
 
-    // p2t("composite: " + dt.Type);
-    // call("print_void_ptr",{ptr});
-
     std::string class_name = dt.Type;
     int attr_idx=-1;
     for (auto &attr : ClassAttrsName[class_name]) {
@@ -56,42 +54,24 @@ void OwnedClearComposite(Value *scope_struct, Data_Tree &dt, Value *ptr,
         if (!attr_dt.IsTraversable())
             continue;
 
-        // p2t("  traverse: " + attr_dt.Type + ", " + std::to_string(attr_idx));
-        // if (attr_dt.Nested_Data.size()>0)
-            // p2t("    inner: " + attr_dt.Nested_Data[0].Type);
-
 
         Value *attr_ptr = Builder->CreateLoad(int8PtrTy,
                     Builder->CreateStructGEP(
                         struct_types["class_"+class_name],
                         ptr, attr_idx)
                     );
-        // p2t("attribute " + dt.Type + " | " + attr_dt.Type);
-        // call("print_void_ptr",{attr_ptr});
-
-        // if (dt.Type=="BackNode")
-        //     p2t("BACKNODE&&&&&&&&&&&&&&&&&&&&&&&&&");
-
-
-        // if (dt.Type=="BackNode") {
-
-            // std::cout << "-------------->traverse " << attr_dt.Type << " - " << attr_idx << "\n";
-            // p2t("   traverse " + attr_dt.Type + " | " + std::to_string(attr_idx));
-            // p2t("   traverse " + attr_dt.Type + " | " + std::to_string(attr_dt.is_view));
-            if (!attr_dt.is_view)
-                Disown(scope_struct,attr_dt,
-                        attr_ptr);
-            // std::cout << "\n\n\n\n\n\n";
-        // }
+        if (!attr_dt.is_view)
+            Disown(scope_struct,attr_dt,
+                    attr_ptr);
     }
 
 }
 
 
 
-void Disown(Value *scope_struct, Data_Tree &dt, Value *ptr, bool is_view) {
-    // p2t("traverse");
-    // call("print_void_ptr", {ptr});
+void Disown(Value *scope_struct,
+        Data_Tree &dt, Value *ptr,
+        bool is_view) {
 
     bool is_class = Classes.count(dt.Type)!=0;
 
@@ -132,7 +112,8 @@ void Disown(Value *scope_struct, Data_Tree &dt, Value *ptr, bool is_view) {
 }
 
 void OwnedHolder::ClearOwned(Value *scope_struct,
-                             Parser_Struct *parser_struct, std::string fn,
+                             Parser_Struct *parser_struct,
+                             std::string fn,
                              std::string base_fn) {
     if (OwnedToClear.size()==0) {
         // if (dynamic_cast<ForExprAST*>(this))
@@ -198,6 +179,13 @@ void OwnedHolder::ClearOwned(Value *scope_struct,
         // }
 
         // p2t("Disown " + fn + " | " + dt.Type);
+
+        
+        if (begins_with(base_fn, "CausalAttention_for")) {
+            std::cout << "\nclear owned: " << fn << "\n";
+            std::cout << "memid: " << memid << "\n"; 
+            dt.Print();
+        }
         Disown(scope_struct, dt, ptr, in_vec(memid, fn_views[fn]));
 
         if (is_conditional) {

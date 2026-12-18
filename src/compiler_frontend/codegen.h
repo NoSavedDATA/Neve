@@ -109,13 +109,14 @@ void SkipNullValue(
         Value *scope_struct,
         Value *ptr,
         Function *TheFunction,
+        std::string block_name,
         BodyFn &&emit_body) {
 
     Value *nullPtr = ConstantPointerNull::get(
                 cast<PointerType>(int8PtrTy)
             );
-    BasicBlock *okBB = BasicBlock::Create(*TheContext, "foreach.cond", TheFunction);
-    BasicBlock *AfterBB  = BasicBlock::Create(*TheContext, "foreach.loop", TheFunction);
+    BasicBlock *okBB = BasicBlock::Create(*TheContext, block_name+".cond", TheFunction);
+    BasicBlock *AfterBB  = BasicBlock::Create(*TheContext, block_name+".loop", TheFunction);
 
     Builder->CreateCondBr(
                 Builder->CreateICmpEQ(ptr, nullPtr),

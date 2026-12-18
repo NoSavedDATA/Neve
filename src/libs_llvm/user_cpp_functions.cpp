@@ -117,6 +117,7 @@ void set_user_functions() {
 	llvm_callee["threadfence"] = threadfence;
 	llvm_callee["llvmcos"] = llvmcos;
 	llvm_callee["llvmsin"] = llvmsin;
+	llvm_callee["printctaken"] = printctaken;
 	llvm_callee["swap_bit"] = swap_bit;
 	llvm_callee["ctz"] = ctz;
 	llvm_callee["simd_load"] = simd_load;
